@@ -485,6 +485,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func configureMenuBar() {
+        if settings.hideMenuBarIcon {
+            if let statusItem {
+                NSStatusBar.system.removeStatusItem(statusItem)
+                self.statusItem = nil
+            }
+            return
+        }
+
         let item = statusItem ?? NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         let image = NSImage(systemSymbolName: "rectangle.stack", accessibilityDescription: "OpenContexts")
         image?.size = NSSize(width: 18, height: 18)
@@ -500,7 +508,6 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         menu.addItem(.separator())
         menu.addItem(withTitle: L10n.text("Quit OpenContexts", language: settings.language), action: #selector(quit), keyEquivalent: "q").target = self
         item.menu = menu
-        item.isVisible = !settings.hideMenuBarIcon
         statusItem = item
     }
 
