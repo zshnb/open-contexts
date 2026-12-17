@@ -57,6 +57,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         switchers.values.forEach { $0.close() }
     }
 
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showSettings()
+        return false
+    }
+
     private func configureShortcuts() {
         shortcuts.configure(allWindows: settings.allWindowsShortcut, currentApp: settings.currentAppShortcut,
                             sidebar: settings.sidebarShortcut, search: settings.activeSearchShortcut,
@@ -480,6 +485,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func configureMenuBar() {
+        if settings.hideMenuBarIcon {
+            if let statusItem {
+                NSStatusBar.system.removeStatusItem(statusItem)
+                self.statusItem = nil
+            }
+            return
+        }
+
         let item = statusItem ?? NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         let image = NSImage(systemSymbolName: "rectangle.stack", accessibilityDescription: "OpenContexts")
         image?.size = NSSize(width: 18, height: 18)
