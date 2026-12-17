@@ -6,23 +6,38 @@ private struct RegistryError: Error, LocalizedError {
 }
 
 private final class FakeRegistry: LoginItemRegistry {
-    var status: LaunchAtLoginStatus
+    private var currentStatus: LaunchAtLoginStatus
+    private(set) var statusReads = 0
+    var status: LaunchAtLoginStatus {
+        get {
+            statusReads += 1
+            return currentStatus
+        }
+        set { currentStatus = newValue }
+    }
+    var statusOnFailure: LaunchAtLoginStatus?
     var statusAfterRegister: LaunchAtLoginStatus = .enabled
     var failure: Error?
     private(set) var registerCount = 0
     private(set) var unregisterCount = 0
 
-    init(_ status: LaunchAtLoginStatus) { self.status = status }
+    init(_ status: LaunchAtLoginStatus) { currentStatus = status }
 
     func register() throws {
         registerCount += 1
-        if let failure { throw failure }
+        if let failure {
+            if let statusOnFailure { status = statusOnFailure }
+            throw failure
+        }
         status = statusAfterRegister
     }
 
     func unregister() throws {
         unregisterCount += 1
-        if let failure { throw failure }
+        if let failure {
+            if let statusOnFailure { status = statusOnFailure }
+            throw failure
+        }
         status = .disabled
     }
 }
@@ -54,6 +69,7 @@ final class LaunchAtLoginTests: XCTestCase {
     func testMatchingStatusSkipsRegistration() {
         let enabled = FakeRegistry(.enabled)
         XCTAssertTrue(LaunchAtLoginState.set(true, using: enabled).isOn)
+        XCTAssertEqual(enabled.statusReads, 1)
         let disabled = FakeRegistry(.disabled)
         XCTAssertFalse(LaunchAtLoginState.set(false, using: disabled).isOn)
         let unavailable = FakeRegistry(.unavailable)
@@ -75,6 +91,16 @@ final class LaunchAtLoginTests: XCTestCase {
         let state = LaunchAtLoginState.set(false, using: registry)
         XCTAssertEqual(registry.unregisterCount, 1)
         XCTAssertFalse(state.isOn)
+    }
+
+    func testFailureAfterReachingRequestedStateDoesNotReportAnError() {
+        for target in [LaunchAtLoginStatus.requiresApproval, .enabled, .disabled] {
+            let enabling = target != .disabled
+            let registry = FakeRegistry(enabling ? .disabled : .enabled)
+            registry.failure = RegistryError()
+            registry.statusOnFailure = target
+            XCTAssertEqual(LaunchAtLoginState.set(enabling, using: registry), LaunchAtLoginState(status: target))
+        }
     }
 
     func testFailureKeepsSystemStatusAndReportsTheError() {

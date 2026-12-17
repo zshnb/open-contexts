@@ -91,4 +91,4 @@
 "Open at login" = "登录时自动打开";
 "Allow OpenContexts in System Settings to finish turning this on." = "请在系统设置中允许 OpenContexts，开启后才会生效。";
 "Open System Settings" = "打开系统设置";
-"Could not change the login setting: %@" = "无法更改登录时打开设置：%@";
+"Could not change the login setting: %@" = "无法更改登录时自动打开设置：%@";

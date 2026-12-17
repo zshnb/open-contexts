@@ -30,14 +30,15 @@ public struct LaunchAtLoginState: Equatable, Sendable {
 
     /// Registers or unregisters the app, then re-reads the status so the result always reflects the system.
     public static func set(_ enabled: Bool, using registry: LoginItemRegistry) -> LaunchAtLoginState {
-        guard LaunchAtLoginState(status: registry.status).isOn != enabled else {
-            return LaunchAtLoginState(status: registry.status)
-        }
+        let current = LaunchAtLoginState(status: registry.status)
+        guard current.isOn != enabled else { return current }
         do {
             try enabled ? registry.register() : registry.unregister()
             return LaunchAtLoginState(status: registry.status)
         } catch {
-            return LaunchAtLoginState(status: registry.status, errorDescription: error.localizedDescription)
+            var next = LaunchAtLoginState(status: registry.status)
+            if next.isOn != enabled { next.errorDescription = error.localizedDescription }
+            return next
         }
     }
 }

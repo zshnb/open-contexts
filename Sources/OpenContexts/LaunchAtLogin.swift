@@ -1,4 +1,5 @@
-import AppKit
+import Combine
+import Foundation
 import OpenContextsCore
 import ServiceManagement
 
@@ -30,9 +31,9 @@ final class LaunchAtLoginController: ObservableObject {
     }
 
     func refresh() {
-        let status = registry.status
-        guard status != state.status else { return }
-        state = LaunchAtLoginState(status: status)
+        let next = LaunchAtLoginState(status: registry.status)
+        guard next != state else { return }
+        state = next
     }
 
     func setEnabled(_ enabled: Bool) {
@@ -43,13 +44,18 @@ final class LaunchAtLoginController: ObservableObject {
         SMAppService.openSystemSettingsLoginItems()
     }
 
-    static func selfCheck() -> Bool {
-        final class Registry: LoginItemRegistry {
-            var status = LaunchAtLoginStatus.disabled
-            func register() throws { status = .requiresApproval }
-            func unregister() throws { status = .disabled }
+    final class SelfCheckRegistry: LoginItemRegistry {
+        var status = LaunchAtLoginStatus.disabled
+        var failRegistration = false
+        func register() throws {
+            if failRegistration { throw CocoaError(.fileWriteNoPermission) }
+            status = .requiresApproval
         }
-        let registry = Registry()
+        func unregister() throws { status = .disabled }
+    }
+
+    static func selfCheck() -> Bool {
+        let registry = SelfCheckRegistry()
         let controller = LaunchAtLoginController(registry: registry)
         guard !controller.state.isOn else { return false }
         controller.setEnabled(true)
@@ -60,6 +66,11 @@ final class LaunchAtLoginController: ObservableObject {
         guard controller.state == LaunchAtLoginState(status: .enabled) else { return false }
         registry.status = .disabled
         controller.refresh()
-        return !controller.state.isOn
+        guard !controller.state.isOn else { return false }
+        registry.failRegistration = true
+        controller.setEnabled(true)
+        guard controller.state.errorDescription != nil else { return false }
+        controller.refresh()
+        return controller.state == LaunchAtLoginState(status: .disabled)
     }
 }

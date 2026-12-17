@@ -491,8 +491,8 @@ struct SettingsView: View {
     @ObservedObject var windowService: WindowService
     @ObservedObject var groupStore: GroupStore
     @ObservedObject var shortcuts: ShortcutController
+    @ObservedObject var launchAtLogin: LaunchAtLoginController
     @State private var page: SettingsPage = .general
-    @StateObject private var launchAtLogin = LaunchAtLoginController()
 
     private var language: AppLanguage { settings.language }
 
@@ -529,7 +529,6 @@ struct SettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
             shortcuts.cancelRecording()
         }
-        .onAppear { launchAtLogin.refresh() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             launchAtLogin.refresh()
         }
@@ -812,13 +811,15 @@ struct SettingsView: View {
         let groups = GroupStore(fileURL: FileManager.default.temporaryDirectory
             .appendingPathComponent("\(suite).json"))
         let shortcuts = ShortcutController()
+        let launchAtLogin = LaunchAtLoginController(registry: LaunchAtLoginController.SelfCheckRegistry())
         func sliders(in view: NSView) -> [NSSlider] {
             (view as? NSSlider).map { [$0] } ?? view.subviews.flatMap { sliders(in: $0) }
         }
         for page in SettingsPage.allCases {
             for position in SidebarPosition.allCases {
                 settings.setSidebarPosition(position)
-                var view = Self(settings: settings, windowService: service, groupStore: groups, shortcuts: shortcuts)
+                var view = Self(settings: settings, windowService: service, groupStore: groups,
+                                shortcuts: shortcuts, launchAtLogin: launchAtLogin)
                 view._page = State(initialValue: page)
                 let host = NSHostingView(rootView: view)
                 host.frame = NSRect(x: 0, y: 0, width: 840, height: 600)
