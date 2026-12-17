@@ -11,6 +11,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let groupStore = GroupStore()
     private let shortcuts = ShortcutController()
     private let settings = AppSettings()
+    private lazy var launchAtLogin = LaunchAtLoginController()
     private let updaterController = SPUStandardUpdaterController(
         startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil
     )
@@ -517,7 +518,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 settings: settings,
                 windowService: windowService,
                 groupStore: groupStore,
-                shortcuts: shortcuts
+                shortcuts: shortcuts,
+                launchAtLogin: launchAtLogin
             ))
             let window = NSWindow(contentViewController: controller)
             window.title = L10n.text("OpenContexts Settings", language: settings.language)
@@ -526,6 +528,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             window.delegate = self
             window.center()
             settingsWindow = window
+        } else {
+            launchAtLogin.refresh()
         }
         NSApp.activate(ignoringOtherApps: true)
         settingsWindow?.makeKeyAndOrderFront(nil)

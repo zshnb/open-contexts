@@ -503,6 +503,7 @@ struct SettingsView: View {
     @ObservedObject var windowService: WindowService
     @ObservedObject var groupStore: GroupStore
     @ObservedObject var shortcuts: ShortcutController
+    @ObservedObject var launchAtLogin: LaunchAtLoginController
     @State private var page: SettingsPage = .general
 
     private var language: AppLanguage { settings.language }
@@ -539,6 +540,9 @@ struct SettingsView: View {
         .onDisappear { shortcuts.cancelRecording() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
             shortcuts.cancelRecording()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            launchAtLogin.refresh()
         }
     }
 
@@ -617,6 +621,25 @@ struct SettingsView: View {
                     Text(L10n.text("While the icon is hidden, open OpenContexts again from Applications or Spotlight to show Settings.",
                                    language: language))
                         .foregroundStyle(.secondary)
+                }
+                .toggleStyle(.checkbox)
+            }
+            settingsRow("Startup") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Toggle(L10n.text("Open at login", language: language), isOn: Binding(
+                        get: { launchAtLogin.state.isOn }, set: launchAtLogin.setEnabled
+                    ))
+                    if launchAtLogin.state.needsApproval {
+                        Text(L10n.text("Allow OpenContexts in System Settings to finish turning this on.", language: language))
+                            .foregroundStyle(.secondary)
+                        Button(L10n.text("Open System Settings", language: language)) {
+                            launchAtLogin.openSystemSettings()
+                        }
+                    }
+                    if let error = launchAtLogin.state.errorDescription {
+                        Text(L10n.format("Could not change the login setting: %@", error, language: language))
+                            .foregroundStyle(.red)
+                    }
                 }
                 .toggleStyle(.checkbox)
             }
@@ -811,13 +834,15 @@ struct SettingsView: View {
         let groups = GroupStore(fileURL: FileManager.default.temporaryDirectory
             .appendingPathComponent("\(suite).json"))
         let shortcuts = ShortcutController()
+        let launchAtLogin = LaunchAtLoginController(registry: LaunchAtLoginController.SelfCheckRegistry())
         func sliders(in view: NSView) -> [NSSlider] {
             (view as? NSSlider).map { [$0] } ?? view.subviews.flatMap { sliders(in: $0) }
         }
         for page in SettingsPage.allCases {
             for position in SidebarPosition.allCases {
                 settings.setSidebarPosition(position)
-                var view = Self(settings: settings, windowService: service, groupStore: groups, shortcuts: shortcuts)
+                var view = Self(settings: settings, windowService: service, groupStore: groups,
+                                shortcuts: shortcuts, launchAtLogin: launchAtLogin)
                 view._page = State(initialValue: page)
                 let host = NSHostingView(rootView: view)
                 host.frame = NSRect(x: 0, y: 0, width: 840, height: 600)
