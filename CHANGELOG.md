@@ -4,7 +4,7 @@
 
 ### Added
 
-- The window switcher shows a two-digit number before each window: the first digit is the app, the second is the window within that app (Finder windows 11, 12, 13; iTerm windows 21, 22). Numbers stay with an app or window while it exists. While holding the switcher modifier, type a number to keep only matching windows and select one, then release to switch. Typing only the app digit selects that app's most recently used window. The current-app switcher (`⌘``) shows and accepts the window digit alone.
+- The window switcher shows a two-digit number before each window: the first digit is the app, the second is the window within that app (Finder windows 11, 12, 13; iTerm windows 21, 22). Numbers stay with an app or window while it exists. While holding the switcher modifier, type a number to keep only matching windows and select one, then release to switch. Typing only the app digit selects that app's most recently used window. The current-app switcher (`Command + backtick`) shows and accepts the window digit alone.
 - Turn window numbers on or off in Settings → General → Show window numbers. They are on by default.
 
 ### Changed
@@ -13,7 +13,7 @@
 
 ### 新增
 
-- 窗口切换器每行前显示两位编号：第一位是应用，第二位是该应用内的窗口（Finder 为 11、12、13，iTerm 为 21、22）。应用和窗口存在期间编号不变。按住切换器修饰键输入编号，列表只留匹配的窗口并选中其中一个，松开即可切换。只输入应用号时选中该应用最近使用的窗口。当前应用切换器（`⌘``）只显示和接受窗口号。
+- 窗口切换器每行前显示两位编号：第一位是应用，第二位是该应用内的窗口（Finder 为 11、12、13，iTerm 为 21、22）。应用和窗口存在期间编号不变。按住切换器修饰键输入编号，列表只留匹配的窗口并选中其中一个，松开即可切换。只输入应用号时选中该应用最近使用的窗口。当前应用切换器（`Command + 反引号`）只显示和接受窗口号。
 - 可在设置 → 通用 → 显示窗口编号中开关此功能，默认开启。
 
 ### 变更
