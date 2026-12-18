@@ -46,7 +46,8 @@ The window switcher displays windows in most recently used order. You can contin
 | Menu bar icon | Hide the icon in Settings → General. While it is hidden, open Open Contexts again from Applications or Spotlight to show Settings |
 | Open at login | Turn on Settings → General → Open at login to start Open Contexts when you log in. If macOS asks for approval, allow it in System Settings → General → Login Items |
 | Sidebar shortcut | Press `⌃⌘B` to keep the sidebar open on the screen under the pointer, even when set to Off; move the pointer into the sidebar and away, press again, or press `Esc` to return to its visibility setting. Customize or disable it in Settings → Shortcuts |
-| Window search | Search by app name or window title: hold the switcher modifier, type, then release to switch; matches are highlighted in yellow |
+| Window search | Search by app name or window title: hold the switcher modifier, type, then release to switch; matches are highlighted in yellow. With window numbers on, start the search with a letter |
+| Window numbers | Each window shows a two-digit number: app digit, then window digit (e.g. 21, 22 for two iTerm windows). Hold the switcher modifier and type the number, then release to switch; typing only the app digit picks that app's most recent window. Numbers stay fixed while the app or window exists. Turn them off in Settings → General |
 | Search shortcut | Enable it in Settings → General, then press `⌥Space` to open the switcher ready for typing, filter by name, and press Return to switch. No key needs to be held. Change the shortcut in Settings → Shortcuts |
 | Active window highlight | Keeps the current window highlighted in the app bar with the same blue background and white text as the window switcher |
 | Window activation | Attempts to restore minimized or hidden windows when activated |
