@@ -14,6 +14,11 @@ public struct NumberInput: Equatable {
         case ignored
     }
 
+    /// What a press of the switcher's own shortcut key (a non-digit, non-navigation key) should do.
+    public enum ShortcutPress: Equatable {
+        case ignore, type, step
+    }
+
     public private(set) var prefix = ""
     public private(set) var searchText = ""
 
@@ -35,6 +40,13 @@ public struct NumberInput: Equatable {
         guard prefix.isEmpty else { return .ignored }
         searchText += character
         return .search(searchText)
+    }
+
+    /// During number input the key is ignored (R5b); during a search it is typed; otherwise it cycles.
+    public var shortcutPress: ShortcutPress {
+        if !prefix.isEmpty { return .ignore }
+        if !searchText.isEmpty { return .type }
+        return .step
     }
 
     public mutating func backspace() -> Result {

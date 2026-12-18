@@ -87,6 +87,8 @@ enum SwitcherAction: Equatable {
     /// A character typed in a number session; AppController decides between number input and search.
     case numberCharacter(String)
     case numberBackspace
+    /// The switcher's own shortcut key pressed in a number session; AppController decides ignore, type or step.
+    case numberSessionShortcut(String, step: Int)
     case commit
     case cancel
 }
@@ -96,16 +98,12 @@ private struct ShortcutState {
     private(set) var isSearchSession = false
     private(set) var heldModifiers: CGEventFlags = []
     private(set) var searchQuery = ""
-    /// Characters sent as number-session input, minus backspaces; only tells whether anything was typed.
-    private(set) var typedCount = 0
-
     mutating func beginSearch(allowed: Bool) -> SwitcherAction? {
         guard !isSwitching, allowed else { return nil }
         isSwitching = true
         isSearchSession = true
         heldModifiers = []
         searchQuery = ""
-        typedCount = 0
         return .beginSearch
     }
 
@@ -116,7 +114,6 @@ private struct ShortcutState {
         isSearchSession = false
         heldModifiers = modifiers
         searchQuery = ""
-        typedCount = 0
         return .begin(currentAppOnly: currentAppOnly, reverse: reverse)
     }
 
@@ -134,13 +131,11 @@ private struct ShortcutState {
     mutating func typeNumberCharacter(_ characters: String) -> SwitcherAction? {
         guard isSwitching, !characters.isEmpty,
               characters.unicodeScalars.allSatisfy({ (32...126).contains($0.value) }) else { return nil }
-        typedCount += 1
         return .numberCharacter(characters)
     }
 
     mutating func numberBackspace() -> SwitcherAction? {
         guard isSwitching else { return nil }
-        typedCount = max(0, typedCount - 1)
         return .numberBackspace
     }
 
@@ -156,7 +151,6 @@ private struct ShortcutState {
         isSearchSession = false
         heldModifiers = []
         searchQuery = ""
-        typedCount = 0
         return commit ? .commit : .cancel
     }
 }
@@ -386,10 +380,13 @@ final class ShortcutController: ObservableObject {
                modifiers == state.heldModifiers.union(groupModeShortcut.modifiers) {
                 return isRepeat ? nil : .toggleGroups
             }
-            if state.searchQuery.isEmpty, state.typedCount == 0,
-               allWindowsShortcut.matches(keyCode: keyCode, flags: flags)
+            if allWindowsShortcut.matches(keyCode: keyCode, flags: flags)
                 || currentAppShortcut.matches(keyCode: keyCode, flags: flags) {
-                return state.step(flags.contains(.maskShift) ? -1 : 1)
+                let step = flags.contains(.maskShift) ? -1 : 1
+                if isNumberSession, keyCode != 48, keyCode != 50 {
+                    return .numberSessionShortcut(characters ?? "", step: step)
+                }
+                if state.searchQuery.isEmpty { return state.step(step) }
             }
             switch keyCode {
             case 48, 50:
@@ -404,7 +401,14 @@ final class ShortcutController: ObservableObject {
                 return state.finish(commit: false)
             default:
                 if state.isSearchSession, !flags.intersection([.maskCommand, .maskControl]).isEmpty { return nil }
-                if isNumberSession { return characters.flatMap { state.typeNumberCharacter($0) } }
+                if isNumberSession {
+                    // A digit with extra modifiers or from key repeat must not reach number input.
+                    if let characters, characters.count == 1, let character = characters.first,
+                       character.isASCII, character.isNumber, modifiers != state.heldModifiers || isRepeat {
+                        return nil
+                    }
+                    return characters.flatMap { state.typeNumberCharacter($0) }
+                }
                 return characters.flatMap { state.appendToSearch($0) }
             }
         }
@@ -802,6 +806,28 @@ final class ShortcutController: ObservableObject {
                     "with a Command-1 switcher shortcut, 1 and 1 must be number input (11)"),
               check(commandOne.keyAction(keyCode: 48, flags: .maskCommand) == .step(1),
                     "Tab must still move with a Command-1 switcher shortcut") else { return false }
+
+        // A letter switcher shortcut goes to AppController in order; it decides ignore, type or step.
+        let letterKey = KeyboardShortcut(keyCode: 16, modifiers: [.maskControl, .maskAlternate], keyLabel: "Y")
+        let letter = ShortcutController()
+        letter.windowNumbersEnabled = true
+        letter.configure(allWindows: letterKey, currentApp: .currentApp)
+        guard check(letter.keyAction(keyCode: 16, flags: [.maskControl, .maskAlternate])
+                    == .begin(currentAppOnly: false, reverse: false), "a letter switcher shortcut must open the switcher"),
+              check(letter.keyAction(keyCode: 16, flags: [.maskControl, .maskAlternate], characters: "y")
+                    == .numberSessionShortcut("y", step: 1),
+                    "a letter switcher shortcut must go to AppController in a number session") else { return false }
+
+        // A digit with extra modifiers or from key repeat never reaches number input.
+        let extra = ShortcutController()
+        extra.windowNumbersEnabled = true
+        guard check(extra.keyAction(keyCode: 48, flags: .maskCommand) == .begin(currentAppOnly: false, reverse: false),
+                    "extra-modifier check must begin"),
+              check(extra.keyAction(keyCode: 19, flags: [.maskCommand, .maskAlternate], characters: "2") == nil,
+                    "a digit with an extra modifier must be ignored"),
+              check(extra.keyAction(keyCode: 19, flags: [.maskCommand, .maskAlternate], characters: "2", isRepeat: true) == nil,
+                    "a repeated digit with an extra modifier must be ignored"),
+              check(extra.state.isSwitching, "ignored digits must keep the session open") else { return false }
         return true
     }
 }

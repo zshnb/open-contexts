@@ -15,6 +15,7 @@ final class WindowService: ObservableObject {
     /// Switcher numbers keyed by `WindowInfo.id`; changes only when a number changes.
     @Published private(set) var windowNumbers: [String: WindowNumber] = [:]
     private var numbering = WindowNumbering()
+    private static let ownAppID = Bundle.main.bundleIdentifier ?? "OpenContexts"
     private var activeAppIDs: Set<String> = []
     private(set) var hasCompletedInitialScan = false
 
@@ -575,7 +576,7 @@ final class WindowService: ObservableObject {
         localWindows = localWindows.filter { $0.value.value != nil }
         let localInfos = localWindows.compactMap { id, reference -> WindowInfo? in
             guard let window = reference.value else { return nil }
-            let appID = Bundle.main.bundleIdentifier ?? "OpenContexts"
+            let appID = Self.ownAppID
             let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
                 ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String
                 ?? "OpenContexts"
@@ -599,7 +600,8 @@ final class WindowService: ObservableObject {
         let published = orderedIDs.compactMap { byID[$0] }
         if windows != published { windows = published }
         // Runs after every scan, even when the list is unchanged, so held numbers are released on time.
-        numbering.update(windows: published, activeAppIDs: activeAppIDs.union(localInfos.map(\.appID)), now: Date())
+        // The scan skips this process, so add it: it is running even with no settings window open.
+        numbering.update(windows: published, activeAppIDs: activeAppIDs.union([Self.ownAppID]), now: Date())
         let numbers = numbering.numbers(for: published)
         if windowNumbers != numbers { windowNumbers = numbers }
     }

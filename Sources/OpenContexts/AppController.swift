@@ -327,6 +327,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             typeInNumberSession(character)
         case .numberBackspace:
             backspaceInNumberSession()
+        case let .numberSessionShortcut(characters, step):
+            switch numberInput.shortcutPress {
+            case .ignore:
+                return
+            case .type:
+                if !characters.isEmpty { typeInNumberSession(characters) }
+            case .step:
+                handle(.step(step))
+            }
         case .commit:
             finishSwitcher(activating: selectedWindowID)
         case .cancel:
@@ -485,8 +494,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             return
         }
         filterSwitcherWindows(windows)
-        selectedIndex = selectedID.flatMap { id in switchingResults.firstIndex(where: { $0.window.id == id }) }
-            ?? (resetHover ? 0 : min(selectedIndex, max(0, switchingResults.count - 1)))
+        if let index = selectedID.flatMap({ id in switchingResults.firstIndex(where: { $0.window.id == id }) }) {
+            selectedIndex = index
+        } else if currentAppOnly == false, numberInput.prefix.count == 1, !switchingResults.isEmpty {
+            // The selected row is gone (group switch or rescan): keep R5a, the app's most recent window.
+            selectNumberTarget()
+        } else {
+            selectedIndex = resetHover ? 0 : min(selectedIndex, max(0, switchingResults.count - 1))
+        }
         updateSwitchers(resetHover: resetHover)
     }
 

@@ -44,6 +44,22 @@ final class NumberInputTests: XCTestCase {
         XCTAssertEqual(input.type("f", maxDigits: 2, accepts: accepts), .search("f"))
     }
 
+    func testSwitcherShortcutKeyIgnoredDuringNumberInputTypedDuringSearchElseSteps() {
+        var input = NumberInput()
+        XCTAssertEqual(input.shortcutPress, .step)
+        _ = input.type("2", maxDigits: 2, accepts: accepts)
+        XCTAssertEqual(input.shortcutPress, .ignore)
+        _ = input.backspace()
+        _ = input.type("f", maxDigits: 2, accepts: accepts)
+        XCTAssertEqual(input.shortcutPress, .type)
+    }
+
+    func testRejectedDigitDoesNotStopTheShortcutFromStepping() {
+        var input = NumberInput()
+        XCTAssertEqual(input.type("0", maxDigits: 2, accepts: accepts), .ignored)
+        XCTAssertEqual(input.shortcutPress, .step)
+    }
+
     func testLetterFirstSearchesAndLaterDigitsAreSearchText() {
         var input = NumberInput()
         XCTAssertEqual(input.type("f", maxDigits: 2, accepts: accepts), .search("f"))
