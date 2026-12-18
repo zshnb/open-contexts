@@ -95,3 +95,5 @@
 "Allow OpenContexts in System Settings to finish turning this on." = "Permite OpenContexts en Ajustes del Sistema para terminar de activarlo.";
 "Open System Settings" = "Abrir Ajustes del Sistema";
 "Could not change the login setting: %@" = "No se pudo cambiar el ajuste de inicio de sesión: %@";
+"Show window numbers" = "Mostrar números de ventana";
+"Show numbers in the window switcher. Hold the modifier key and type a number to select a window." = "Muestra números en el selector de ventanas. Mantén pulsada la tecla modificadora y escribe un número para seleccionar una ventana.";

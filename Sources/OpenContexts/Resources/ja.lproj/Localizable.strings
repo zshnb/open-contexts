@@ -95,3 +95,5 @@
 "Allow OpenContexts in System Settings to finish turning this on." = "設定を完了するには、システム設定で OpenContexts を許可してください。";
 "Open System Settings" = "システム設定を開く";
 "Could not change the login setting: %@" = "ログイン時の起動設定を変更できませんでした：%@";
+"Show window numbers" = "ウインドウ番号を表示";
+"Show numbers in the window switcher. Hold the modifier key and type a number to select a window." = "ウインドウスイッチャーに番号を表示します。修飾キーを押したまま番号を入力すると、ウインドウを選択できます。";

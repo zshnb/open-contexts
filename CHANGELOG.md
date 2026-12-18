@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+### Added
+
+- The window switcher shows a two-digit number before each window: the first digit is the app, the second is the window within that app (Finder windows 11, 12, 13; iTerm windows 21, 22). Numbers stay with an app or window while it exists. While holding the switcher modifier, type a number to keep only matching windows and select one, then release to switch. Typing only the app digit selects that app's most recently used window. The current-app switcher (`Command + backtick`) shows and accepts the window digit alone.
+- Turn window numbers on or off in Settings → General → Show window numbers. They are on by default.
+
+### Changed
+
+- With window numbers on, a digit typed first in the held switcher is a window number, not a search; start a search with a letter, and later digits are search text. Inside the open switcher, digits take priority over shortcuts bound to digit keys. Spanish, French and Japanese strings for this setting are machine-translated.
+
+### 新增
+
+- 窗口切换器每行前显示两位编号：第一位是应用，第二位是该应用内的窗口（Finder 为 11、12、13，iTerm 为 21、22）。应用和窗口存在期间编号不变。按住切换器修饰键输入编号，列表只留匹配的窗口并选中其中一个，松开即可切换。只输入应用号时选中该应用最近使用的窗口。当前应用切换器（`Command + 反引号`）只显示和接受窗口号。
+- 可在设置 → 通用 → 显示窗口编号中开关此功能，默认开启。
+
+### 变更
+
+- 开启窗口编号后，在按住修饰键的切换器中，第一个键是数字时按编号处理而不是搜索；以字母开头即可搜索，之后的数字仍是搜索词。切换器打开时，数字优先于绑定在数字键上的快捷键。此设置的西班牙语、法语和日语文案为机器翻译。
+
 ## [0.7.0] - 2026-11-22
 
 ### Added

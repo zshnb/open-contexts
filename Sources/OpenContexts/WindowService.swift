@@ -12,6 +12,11 @@ final class WindowService: ObservableObject {
     @Published private(set) var fullscreenScreenIDs: Set<UInt32> = []
 
     @Published private(set) var focusedWindowID: String?
+    /// Switcher numbers keyed by `WindowInfo.id`; changes only when a number changes.
+    @Published private(set) var windowNumbers: [String: WindowNumber] = [:]
+    private var numbering = WindowNumbering()
+    private static let ownAppID = Bundle.main.bundleIdentifier ?? "OpenContexts"
+    private var activeAppIDs: Set<String> = []
     private(set) var hasCompletedInitialScan = false
 
     private final class WeakWindow {
@@ -179,6 +184,7 @@ final class WindowService: ObservableObject {
         tracked = orderedIDs.compactMap { byID[$0] }
         if fullscreenScreenIDs != result.fullscreenScreenIDs { fullscreenScreenIDs = result.fullscreenScreenIDs }
         badgeState.merge(activeAppIDs: result.activeAppIDs, reads: result.badgeReads)
+        activeAppIDs = result.activeAppIDs
         if appBadges != badgeState.badges { appBadges = badgeState.badges }
         hasCompletedInitialScan = true
         publishWindows()
@@ -570,7 +576,7 @@ final class WindowService: ObservableObject {
         localWindows = localWindows.filter { $0.value.value != nil }
         let localInfos = localWindows.compactMap { id, reference -> WindowInfo? in
             guard let window = reference.value else { return nil }
-            let appID = Bundle.main.bundleIdentifier ?? "OpenContexts"
+            let appID = Self.ownAppID
             let appName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
                 ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String
                 ?? "OpenContexts"
@@ -593,6 +599,11 @@ final class WindowService: ObservableObject {
         }
         let published = orderedIDs.compactMap { byID[$0] }
         if windows != published { windows = published }
+        // Runs after every scan, even when the list is unchanged, so held numbers are released on time.
+        // The scan skips this process, so add it: it is running even with no settings window open.
+        numbering.update(windows: published, activeAppIDs: activeAppIDs.union([Self.ownAppID]), now: Date())
+        let numbers = numbering.numbers(for: published)
+        if windowNumbers != numbers { windowNumbers = numbers }
     }
 
     nonisolated private static func scan(
@@ -787,7 +798,8 @@ final class WindowService: ObservableObject {
                         title: title,
                         documentURL: document,
                         processID: application.processID,
-                        space: topology?.space(for: windowID)
+                        space: topology?.space(for: windowID),
+                        systemWindowID: windowID
                     ),
                     windowID: windowID
                 ))

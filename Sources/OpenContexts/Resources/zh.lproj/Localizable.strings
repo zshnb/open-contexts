@@ -95,3 +95,5 @@
 "Allow OpenContexts in System Settings to finish turning this on." = "请在系统设置中允许 OpenContexts，开启后才会生效。";
 "Open System Settings" = "打开系统设置";
 "Could not change the login setting: %@" = "无法更改登录时自动打开设置：%@";
+"Show window numbers" = "显示窗口编号";
+"Show numbers in the window switcher. Hold the modifier key and type a number to select a window." = "在窗口切换器中显示编号。按住修饰键输入编号，可直接选中窗口。";
