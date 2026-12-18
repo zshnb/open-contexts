@@ -1341,7 +1341,8 @@ final class SwitcherPanel: NSPanel {
     func update(results: [WindowSearch.Match], selectedIndex: Int, resetHover: Bool = false,
                 groupBySpace: Bool = false,
                 query: String = "", totalWindowCount: Int? = nil, language: AppLanguage = .system,
-                searchFocused: Bool = false, scope: GroupScope? = nil) {
+                searchFocused: Bool = false, scope: GroupScope? = nil,
+                numberLabels: [String: String]? = nil, numberPrefix: String = "") {
         if resetHover {
             hoverOrigin = NSEvent.mouseLocation
         }
@@ -1396,6 +1397,7 @@ final class SwitcherPanel: NSPanel {
             let row = SwitcherRow(
                 match: match, selected: index == selectedIndex,
                 groupName: scope?.selectedID == nil ? scope?.windowGroupNames[window.id] : nil,
+                number: numberLabels?[window.id], showsNumbers: numberLabels != nil, numberPrefix: numberPrefix,
                 onPointerMove: { [weak self] pointer in
                     guard self?.canHover(at: pointer) == true else { return }
                     self?.onSelect(window.id)
@@ -1583,6 +1585,10 @@ final class SwitcherPanel: NSPanel {
 
     fileprivate var smokeTextLayouts: [[NSRect]] {
         stack.arrangedSubviews.compactMap { ($0 as? SwitcherRow)?.smokeTextLayout }
+    }
+
+    fileprivate var smokeNumberFrames: [NSRect?] {
+        stack.arrangedSubviews.compactMap { ($0 as? SwitcherRow).map(\.smokeNumberFrame) }
     }
 
     fileprivate var smokeGroupButtons: [NSButton] {
@@ -1919,19 +1925,29 @@ private final class SwitcherRow: NSButton {
 
     private let callback: () -> Void
     private let appLabel: NSTextField
+    private let numberLabel: NSTextField?
     private let iconView: NSImageView
     private let titleLabel: NSTextField
     private let selected: Bool
     private let onPointerMove: (NSPoint) -> Void
     private var trackingArea: NSTrackingArea?
 
+    /// Width of the number column: two monospaced digits at 13 pt.
+    static let numberWidth: CGFloat = 18
+
+    /// - Parameters:
+    ///   - number: the row's number, or nil when it has none.
+    ///   - showsNumbers: whether the switcher shows a number column at all; rows without a number keep it blank.
+    ///   - numberPrefix: the typed digits, marked like search matches.
     init(match: WindowSearch.Match, selected: Bool, groupName: String? = nil,
+         number: String? = nil, showsNumbers: Bool = false, numberPrefix: String = "",
          onPointerMove: @escaping (NSPoint) -> Void,
          action: @escaping () -> Void) {
         let window = match.window
         callback = action
         self.onPointerMove = onPointerMove
         appLabel = NSTextField(labelWithString: window.appName)
+        numberLabel = showsNumbers ? NSTextField(labelWithString: number ?? "") : nil
         iconView = NSImageView(image: applicationIcon(for: window))
         titleLabel = NSTextField(labelWithString: window.displayTitle)
         self.selected = selected
@@ -1957,6 +1973,25 @@ private final class SwitcherRow: NSButton {
                                     .foregroundColor: NSColor.black], range: range)
             }
             label.attributedStringValue = text
+        }
+        if let numberLabel {
+            numberLabel.font = .monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+            numberLabel.textColor = selected ? NSColor.white.withAlphaComponent(0.9) : .secondaryLabelColor
+            numberLabel.alignment = .left
+            if let number, !numberPrefix.isEmpty, number.hasPrefix(numberPrefix) {
+                let text = NSMutableAttributedString(attributedString: numberLabel.attributedStringValue)
+                text.addAttributes([.backgroundColor: NSColor(srgbRed: 1, green: 229 / 255, blue: 138 / 255, alpha: 1),
+                                    .foregroundColor: NSColor.black],
+                                   range: NSRange(location: 0, length: (numberPrefix as NSString).length))
+                numberLabel.attributedStringValue = text
+            }
+            numberLabel.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(numberLabel)
+            NSLayoutConstraint.activate([
+                numberLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+                numberLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
+                numberLabel.widthAnchor.constraint(equalToConstant: Self.numberWidth)
+            ])
         }
         titleLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         iconView.imageScaling = .scaleProportionallyDown
@@ -1984,7 +2019,8 @@ private final class SwitcherRow: NSButton {
             trailingView = trailingAnchor
         }
         NSLayoutConstraint.activate([
-            appLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            appLabel.leadingAnchor.constraint(equalTo: numberLabel?.trailingAnchor ?? leadingAnchor,
+                                              constant: numberLabel == nil ? 12 : 8),
             appLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
             appLabel.widthAnchor.constraint(equalToConstant: 150),
             iconView.leadingAnchor.constraint(equalTo: appLabel.trailingAnchor, constant: 14),
@@ -1998,7 +2034,7 @@ private final class SwitcherRow: NSButton {
         target = self
         self.action = #selector(invoke)
         heightAnchor.constraint(equalToConstant: Self.height).isActive = true
-        setAccessibilityLabel([window.appName, window.displayTitle, groupName].compactMap { $0 }.joined(separator: ", "))
+        setAccessibilityLabel([number, window.appName, window.displayTitle, groupName].compactMap { $0 }.joined(separator: ", "))
     }
 
     required init?(coder: NSCoder) { nil }
@@ -2064,6 +2100,8 @@ private final class SwitcherRow: NSButton {
         }
         return highlighted && valid && (selected ? smokeHighlighted : !smokeHighlighted)
     }
+
+    fileprivate var smokeNumberFrame: NSRect? { numberLabel?.frame }
 
     fileprivate var smokeTextLayout: [NSRect] {
         [appLabel, titleLabel].flatMap { label in
@@ -2904,6 +2942,28 @@ enum PanelSmokeCheck {
                 sidebar.close()
                 return fail("search changed long text layout: normal=\(normalTextLayouts) search=\(searchedLayouts)")
             }
+        }
+        // Window numbers: one aligned column, a blank cell for a row without a number, none when off.
+        var numberLabels: [String: String] = [:]
+        for (index, match) in switcherResults.enumerated() where index != 1 { numberLabels[match.window.id] = "\(index + 1)1" }
+        switcher.update(results: switcherResults, selectedIndex: 0, numberLabels: numberLabels, numberPrefix: "1")
+        let numberFrames = switcher.smokeNumberFrames
+        let numberedAppFrames = switcher.smokeTextLayouts.map { $0[0] }
+        guard numberFrames.count == switcherResults.count, numberFrames.allSatisfy({ $0 != nil }),
+              Set(numberFrames.compactMap { $0?.minX }).count == 1,
+              Set(numberedAppFrames.map(\.minX)).count == 1,
+              numberFrames.compactMap({ $0 }).allSatisfy({ $0.maxX <= numberedAppFrames[0].minX }) else {
+            switcher.hideSwitcher()
+            switcher.close()
+            sidebar.close()
+            return fail("window numbers misaligned: numbers=\(numberFrames) apps=\(numberedAppFrames)")
+        }
+        switcher.update(results: switcherResults, selectedIndex: 0)
+        guard switcher.smokeNumberFrames.allSatisfy({ $0 == nil }) else {
+            switcher.hideSwitcher()
+            switcher.close()
+            sidebar.close()
+            return fail("window numbers shown while numbers are off")
         }
         let desktopWindows = [
             WindowInfo(id: "current-space", appID: "Editor", appName: "Editor", title: "Project", processID: 0,

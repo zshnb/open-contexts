@@ -538,13 +538,20 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func updateSwitchers(resetHover: Bool = false) {
         let scope = switcherGroupScope()
         let targets = switcherTargetDisplayIDs()
+        let numberLabels: [String: String]? = settings.showWindowNumbers && !isSearchSession
+            ? Dictionary(uniqueKeysWithValues: switchingResults.compactMap { match in
+                numberLabel(for: match.window).map { (match.window.id, $0) }
+            })
+            : nil
         for (id, panel) in switchers {
             guard targets.contains(id) else { panel.hideSwitcher(); continue }
             let isPresented = panel.isVisible
             panel.update(results: switchingResults, selectedIndex: selectedIndex, resetHover: resetHover || !isPresented,
                          groupBySpace: settings.showWindowsFromAllDesktops,
-                         query: searchQuery, totalWindowCount: switchingWindowCount, language: settings.language,
-                         searchFocused: isSearchSession, scope: scope)
+                         query: numberInput.prefix.isEmpty ? searchQuery : numberInput.prefix,
+                         totalWindowCount: switchingWindowCount, language: settings.language,
+                         searchFocused: isSearchSession, scope: scope,
+                         numberLabels: numberLabels, numberPrefix: numberInput.prefix)
             if !isPresented { panel.present() }
         }
     }

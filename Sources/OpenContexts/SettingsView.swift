@@ -586,6 +586,11 @@ struct SettingsView: View {
                     ))
                     Text(L10n.text("The current desktop comes first in recent order. Other desktops stay grouped in a stable order.", language: language))
                         .foregroundStyle(.secondary)
+                    Toggle(L10n.text("Show window numbers", language: language), isOn: Binding(
+                        get: { settings.showWindowNumbers }, set: settings.setShowWindowNumbers
+                    ))
+                    Text(L10n.text("Show numbers in the window switcher. Hold the modifier key and type a number to select a window.", language: language))
+                        .foregroundStyle(.secondary)
                 }
                 .toggleStyle(.checkbox)
             }
