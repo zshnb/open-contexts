@@ -12,6 +12,10 @@ final class WindowService: ObservableObject {
     @Published private(set) var fullscreenScreenIDs: Set<UInt32> = []
 
     @Published private(set) var focusedWindowID: String?
+    /// Switcher numbers keyed by `WindowInfo.id`; changes only when a number changes.
+    @Published private(set) var windowNumbers: [String: WindowNumber] = [:]
+    private var numbering = WindowNumbering()
+    private var activeAppIDs: Set<String> = []
     private(set) var hasCompletedInitialScan = false
 
     private final class WeakWindow {
@@ -179,6 +183,7 @@ final class WindowService: ObservableObject {
         tracked = orderedIDs.compactMap { byID[$0] }
         if fullscreenScreenIDs != result.fullscreenScreenIDs { fullscreenScreenIDs = result.fullscreenScreenIDs }
         badgeState.merge(activeAppIDs: result.activeAppIDs, reads: result.badgeReads)
+        activeAppIDs = result.activeAppIDs
         if appBadges != badgeState.badges { appBadges = badgeState.badges }
         hasCompletedInitialScan = true
         publishWindows()
@@ -593,6 +598,10 @@ final class WindowService: ObservableObject {
         }
         let published = orderedIDs.compactMap { byID[$0] }
         if windows != published { windows = published }
+        // Runs after every scan, even when the list is unchanged, so held numbers are released on time.
+        numbering.update(windows: published, activeAppIDs: activeAppIDs.union(localInfos.map(\.appID)), now: Date())
+        let numbers = numbering.numbers(for: published)
+        if windowNumbers != numbers { windowNumbers = numbers }
     }
 
     nonisolated private static func scan(

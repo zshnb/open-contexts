@@ -28,6 +28,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var switchingGroupIDs: [String: String] = [:]
     private var switchingGroupCounts: [String: Int] = [:]
     private var searchQuery = ""
+    /// Typed text of a number session (window numbers on, held-modifier switcher).
+    private var numberInput = NumberInput()
     private var selectionBeforeSearch: String?
     private var selectedIndex = 0
     private var currentAppOnly: Bool?
@@ -68,6 +70,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
                             sidebar: settings.sidebarShortcut, search: settings.activeSearchShortcut,
                             groupMode: settings.groupModeShortcut,
                             switcherGroupsEnabled: settings.switcherGroupsEnabled)
+        shortcuts.windowNumbersEnabled = settings.showWindowNumbers
         shortcuts.canBegin = { [weak self] currentAppOnly in
             self?.availableWindows(currentAppOnly: currentAppOnly).isEmpty == false
         }
@@ -89,6 +92,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             DispatchQueue.main.async { [weak self] in
                 self?.updateSidebars()
                 self?.refreshVisibleSwitcher()
+            }
+        }.store(in: &cancellables)
+
+        windowService.$windowNumbers.dropFirst().sink { [weak self] _ in
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.currentAppOnly != nil else { return }
+                self.refreshVisibleSwitcher()
             }
         }.store(in: &cancellables)
 
@@ -133,6 +143,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
                                              groupMode: self.settings.groupModeShortcut,
                                              switcherGroupsEnabled: self.settings.switcherGroupsEnabled)
                     self.windowService.setIncludeAllSpaces(self.settings.showWindowsFromAllDesktops)
+                    self.shortcuts.windowNumbersEnabled = self.settings.showWindowNumbers
                     if self.settings.sidebarShortcut == nil { self.dismissSidebar() }
                     self.settingsWindow?.title = L10n.text("OpenContexts Settings", language: self.settings.language)
                     if self.currentAppOnly != nil { self.refreshVisibleSwitcher() }
@@ -241,8 +252,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             windows.filter { switchingGroupIDs[$0.id] == groupID }
         } ?? windows
         switchingWindowCount = scopedWindows.count
-        switchingResults = WindowSwitcher.filter(scopedWindows, query: searchQuery,
-                                                 allSpaces: settings.showWindowsFromAllDesktops)
+        let results = WindowSwitcher.filter(scopedWindows, query: searchQuery,
+                                            allSpaces: settings.showWindowsFromAllDesktops)
+        switchingResults = numberInput.prefix.isEmpty ? results
+            : WindowNumbering.filter(results, prefix: numberInput.prefix, label: numberLabel)
     }
 
     private var availableSwitcherGroupIDs: [String] {
@@ -309,23 +322,97 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case .toggleGroups:
             toggleSwitcherGroups()
         case let .search(query):
-            let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let currentAppOnly else { return }
-            if searchQuery.isEmpty {
-                selectionBeforeSearch = selectedWindowID
-            }
-            searchQuery = query
-            let windows = switcherWindows(currentAppOnly: currentAppOnly)
-            guard !windows.isEmpty else { finishSwitcher(activating: nil); return }
-            filterSwitcherWindows(windows)
-            selectedIndex = query.isEmpty
-                ? selectionBeforeSearch.flatMap { id in switchingResults.firstIndex { $0.window.id == id } } ?? 0
-                : 0
-            updateSwitchers(resetHover: true)
+            applySearch(query)
+        case let .numberCharacter(character):
+            typeInNumberSession(character)
+        case .numberBackspace:
+            backspaceInNumberSession()
         case .commit:
             finishSwitcher(activating: selectedWindowID)
         case .cancel:
             finishSwitcher(activating: nil)
+        }
+    }
+
+    private func applySearch(_ query: String) {
+        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let currentAppOnly else { return }
+        if searchQuery.isEmpty {
+            selectionBeforeSearch = selectedWindowID
+        }
+        searchQuery = query
+        let windows = switcherWindows(currentAppOnly: currentAppOnly)
+        guard !windows.isEmpty else { finishSwitcher(activating: nil); return }
+        filterSwitcherWindows(windows)
+        selectedIndex = query.isEmpty
+            ? selectionBeforeSearch.flatMap { id in switchingResults.firstIndex { $0.window.id == id } } ?? 0
+            : 0
+        updateSwitchers(resetHover: true)
+    }
+
+    /// The number shown for a window in the current switcher view, or nil when numbers are off.
+    private func numberLabel(for window: WindowInfo) -> String? {
+        guard settings.showWindowNumbers, !isSearchSession, let number = windowService.windowNumbers[window.id] else { return nil }
+        return currentAppOnly == true ? number.windowLabel : number.label
+    }
+
+    /// Handles one character of a number session in arrival order, so it always checks the current view.
+    private func typeInNumberSession(_ character: String) {
+        guard let currentAppOnly else { return }
+        let wasEmpty = numberInput.prefix.isEmpty
+        let selected = selectedWindowID
+        let windows = switcherWindows(currentAppOnly: currentAppOnly)
+        let result = numberInput.type(character, maxDigits: currentAppOnly ? 1 : 2) { prefix in
+            hasNumberMatch(prefix, in: windows)
+        }
+        switch result {
+        case .ignored:
+            return
+        case let .search(text):
+            applySearch(text)
+        case .number:
+            if wasEmpty { selectionBeforeSearch = selected }
+            filterSwitcherWindows(windows)
+            selectNumberTarget()
+            updateSwitchers(resetHover: true)
+        }
+    }
+
+    private func backspaceInNumberSession() {
+        guard let currentAppOnly else { return }
+        switch numberInput.backspace() {
+        case .ignored:
+            return
+        case let .search(text):
+            applySearch(text)
+        case let .number(prefix):
+            filterSwitcherWindows(switcherWindows(currentAppOnly: currentAppOnly))
+            if prefix.isEmpty {
+                selectedIndex = selectionBeforeSearch.flatMap { id in
+                    switchingResults.firstIndex { $0.window.id == id }
+                } ?? 0
+            } else {
+                selectNumberTarget()
+            }
+            updateSwitchers(resetHover: true)
+        }
+    }
+
+    /// Whether a number prefix matches a window in the current view (current app, desktop and group).
+    private func hasNumberMatch(_ prefix: String, in windows: [WindowInfo]) -> Bool {
+        let scoped = switchingGroupID.map { groupID in windows.filter { switchingGroupIDs[$0.id] == groupID } } ?? windows
+        let results = WindowSwitcher.filter(scoped, query: "", allSpaces: settings.showWindowsFromAllDesktops)
+        return !WindowNumbering.filter(results, prefix: prefix, label: numberLabel).isEmpty
+    }
+
+    /// With only an app number typed, select that app's most recently used window; otherwise the first row.
+    private func selectNumberTarget() {
+        selectedIndex = 0
+        guard currentAppOnly == false, numberInput.prefix.count == 1 else { return }
+        let visibleIDs = Set(switchingResults.map(\.window.id))
+        if let recent = windowService.windows.first(where: { visibleIDs.contains($0.id) }),
+           let index = switchingResults.firstIndex(where: { $0.window.id == recent.id }) {
+            selectedIndex = index
         }
     }
 
@@ -334,6 +421,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         isSearchSession = false
         dismissSidebar()
         searchQuery = ""
+        numberInput = NumberInput()
         selectionBeforeSearch = nil
         self.currentAppOnly = currentAppOnly
         currentAppPID = currentAppOnly ? NSWorkspace.shared.frontmostApplication?.processIdentifier : nil
@@ -477,6 +565,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         switchingGroupIDs = [:]
         switchingGroupCounts = [:]
         searchQuery = ""
+        numberInput = NumberInput()
         selectionBeforeSearch = nil
         selectedIndex = 0
         currentAppOnly = nil

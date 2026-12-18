@@ -84,6 +84,9 @@ enum SwitcherAction: Equatable {
     case groupArrow(Int, shifted: Bool)
     case toggleGroups
     case search(String)
+    /// A character typed in a number session; AppController decides between number input and search.
+    case numberCharacter(String)
+    case numberBackspace
     case commit
     case cancel
 }
@@ -93,6 +96,8 @@ private struct ShortcutState {
     private(set) var isSearchSession = false
     private(set) var heldModifiers: CGEventFlags = []
     private(set) var searchQuery = ""
+    /// Characters sent as number-session input, minus backspaces; only tells whether anything was typed.
+    private(set) var typedCount = 0
 
     mutating func beginSearch(allowed: Bool) -> SwitcherAction? {
         guard !isSwitching, allowed else { return nil }
@@ -100,6 +105,7 @@ private struct ShortcutState {
         isSearchSession = true
         heldModifiers = []
         searchQuery = ""
+        typedCount = 0
         return .beginSearch
     }
 
@@ -110,6 +116,7 @@ private struct ShortcutState {
         isSearchSession = false
         heldModifiers = modifiers
         searchQuery = ""
+        typedCount = 0
         return .begin(currentAppOnly: currentAppOnly, reverse: reverse)
     }
 
@@ -124,6 +131,19 @@ private struct ShortcutState {
         return .search(searchQuery)
     }
 
+    mutating func typeNumberCharacter(_ characters: String) -> SwitcherAction? {
+        guard isSwitching, !characters.isEmpty,
+              characters.unicodeScalars.allSatisfy({ (32...126).contains($0.value) }) else { return nil }
+        typedCount += 1
+        return .numberCharacter(characters)
+    }
+
+    mutating func numberBackspace() -> SwitcherAction? {
+        guard isSwitching else { return nil }
+        typedCount = max(0, typedCount - 1)
+        return .numberBackspace
+    }
+
     mutating func deleteFromSearch() -> SwitcherAction? {
         guard isSwitching else { return nil }
         if !searchQuery.isEmpty { searchQuery.removeLast() }
@@ -136,6 +156,7 @@ private struct ShortcutState {
         isSearchSession = false
         heldModifiers = []
         searchQuery = ""
+        typedCount = 0
         return commit ? .commit : .cancel
     }
 }
@@ -154,6 +175,8 @@ final class ShortcutController: ObservableObject {
     private(set) var searchShortcut: KeyboardShortcut?
     private var groupModeShortcut: KeyboardShortcut?
     private var switcherGroupsEnabled = true
+    /// When true, characters typed in a held-modifier switcher session go to AppController in order (number input).
+    var windowNumbersEnabled = false
 
     private var eventTap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
@@ -336,6 +359,12 @@ final class ShortcutController: ObservableObject {
                            isRepeat: Bool = false) -> SwitcherAction? {
         let shifted = flags.contains(.maskShift)
         let modifiers = flags.intersection(KeyboardShortcut.modifierMask)
+        let isNumberSession = windowNumbersEnabled && state.isSwitching && !state.isSearchSession
+        // In a number session a digit beats every shortcut bound to a digit key, including the switcher's own.
+        if isNumberSession, modifiers == state.heldModifiers, let characters, characters.count == 1,
+           let character = characters.first, character.isASCII, character.isNumber {
+            return isRepeat ? nil : state.typeNumberCharacter(characters)
+        }
         if switcherGroupsEnabled, state.isSwitching, modifiers == state.heldModifiers, keyCode == 123 || keyCode == 124 {
             return isRepeat ? nil : .groupArrow(keyCode == 123 ? -1 : 1, shifted: shifted)
         }
@@ -357,7 +386,7 @@ final class ShortcutController: ObservableObject {
                modifiers == state.heldModifiers.union(groupModeShortcut.modifiers) {
                 return isRepeat ? nil : .toggleGroups
             }
-            if state.searchQuery.isEmpty,
+            if state.searchQuery.isEmpty, state.typedCount == 0,
                allWindowsShortcut.matches(keyCode: keyCode, flags: flags)
                 || currentAppShortcut.matches(keyCode: keyCode, flags: flags) {
                 return state.step(flags.contains(.maskShift) ? -1 : 1)
@@ -370,11 +399,12 @@ final class ShortcutController: ObservableObject {
             case 125:
                 return state.step(1)
             case 51:
-                return state.deleteFromSearch()
+                return isNumberSession ? state.numberBackspace() : state.deleteFromSearch()
             case 53:
                 return state.finish(commit: false)
             default:
                 if state.isSearchSession, !flags.intersection([.maskCommand, .maskControl]).isEmpty { return nil }
+                if isNumberSession { return characters.flatMap { state.typeNumberCharacter($0) } }
                 return characters.flatMap { state.appendToSearch($0) }
             }
         }
@@ -701,6 +731,77 @@ final class ShortcutController: ObservableObject {
                              groupMode: KeyboardShortcut(keyCode: 49, modifiers: [], keyLabel: "Space"))
         guard check(controller.searchShortcut == .search && controller.keyAction(keyCode: 118, flags: []) == nil,
                     "configure must reject search sharing the group mode key") else { return false }
+        return numberInputSelfCheck()
+    }
+
+    private static func numberInputSelfCheck() -> Bool {
+        func check(_ passed: Bool, _ message: String) -> Bool {
+            if !passed {
+                FileHandle.standardError.write(Data("ShortcutController.selfCheck assertion failed: \(message)\n".utf8))
+            }
+            return passed
+        }
+        // Keys in a number session go to AppController in order; Tab and release still work.
+        let numbers = ShortcutController()
+        numbers.windowNumbersEnabled = true
+        guard check(numbers.keyAction(keyCode: 48, flags: .maskCommand) == .begin(currentAppOnly: false, reverse: false),
+                    "number session must begin with Command-Tab"),
+              check(numbers.keyAction(keyCode: 19, flags: .maskCommand, characters: "2") == .numberCharacter("2"),
+                    "a digit must be number-session input"),
+              check(numbers.keyAction(keyCode: 19, flags: .maskCommand, characters: "2", isRepeat: true) == nil,
+                    "a repeated digit must be ignored"),
+              check(numbers.keyAction(keyCode: 3, flags: .maskCommand, characters: "f") == .numberCharacter("f"),
+                    "a letter must go to AppController in order"),
+              check(numbers.keyAction(keyCode: 51, flags: .maskCommand) == .numberBackspace,
+                    "backspace must go to AppController in order"),
+              check(numbers.keyAction(keyCode: 48, flags: .maskCommand) == .step(1), "Tab must still move after typing"),
+              check(numbers.modifierAction(flags: []) == .commit, "releasing Command must commit") else { return false }
+
+        // Numbers off: digits stay search text.
+        let plain = ShortcutController()
+        guard check(plain.keyAction(keyCode: 48, flags: .maskCommand) == .begin(currentAppOnly: false, reverse: false)
+                    && plain.keyAction(keyCode: 19, flags: .maskCommand, characters: "2") == .search("2"),
+                    "with numbers off a digit must be search text") else { return false }
+
+        // Search session: no number input.
+        let search = ShortcutController()
+        search.windowNumbersEnabled = true
+        search.configure(allWindows: .allWindows, currentApp: .currentApp, search: .search)
+        guard check(search.keyAction(keyCode: 49, flags: .maskAlternate) == .beginSearch
+                    && search.keyAction(keyCode: 19, flags: [], characters: "2") == .search("2"),
+                    "a search session must keep digits as search text") else { return false }
+
+        // Digit shortcuts give way to number input inside the switcher only.
+        let commandTwo = KeyboardShortcut(keyCode: 19, modifiers: .maskCommand, keyLabel: "2")
+        let sidebar = ShortcutController()
+        sidebar.windowNumbersEnabled = true
+        sidebar.configure(allWindows: .allWindows, currentApp: .currentApp, sidebar: commandTwo)
+        guard check(sidebar.keyAction(keyCode: 48, flags: .maskCommand) == .begin(currentAppOnly: false, reverse: false)
+                    && sidebar.keyAction(keyCode: 19, flags: .maskCommand, characters: "2") == .numberCharacter("2"),
+                    "a digit sidebar shortcut must give way inside the switcher"),
+              check(sidebar.modifierAction(flags: []) == .commit
+                    && sidebar.keyAction(keyCode: 19, flags: .maskCommand) == .toggleSidebar,
+                    "a digit sidebar shortcut must work outside the switcher") else { return false }
+
+        let group = ShortcutController()
+        group.windowNumbersEnabled = true
+        group.configure(allWindows: .allWindows, currentApp: .currentApp,
+                        groupMode: KeyboardShortcut(keyCode: 19, modifiers: [], keyLabel: "2"))
+        guard check(group.keyAction(keyCode: 48, flags: .maskCommand) == .begin(currentAppOnly: false, reverse: false)
+                    && group.keyAction(keyCode: 19, flags: .maskCommand, characters: "2") == .numberCharacter("2"),
+                    "a digit group-mode key must give way to number input") else { return false }
+
+        let commandOne = ShortcutController()
+        commandOne.windowNumbersEnabled = true
+        commandOne.configure(allWindows: KeyboardShortcut(keyCode: 18, modifiers: .maskCommand, keyLabel: "1"),
+                             currentApp: .currentApp)
+        guard check(commandOne.keyAction(keyCode: 18, flags: .maskCommand) == .begin(currentAppOnly: false, reverse: false),
+                    "a Command-1 switcher shortcut must still open the switcher"),
+              check(commandOne.keyAction(keyCode: 18, flags: .maskCommand, characters: "1") == .numberCharacter("1")
+                    && commandOne.keyAction(keyCode: 18, flags: .maskCommand, characters: "1") == .numberCharacter("1"),
+                    "with a Command-1 switcher shortcut, 1 and 1 must be number input (11)"),
+              check(commandOne.keyAction(keyCode: 48, flags: .maskCommand) == .step(1),
+                    "Tab must still move with a Command-1 switcher shortcut") else { return false }
         return true
     }
 }

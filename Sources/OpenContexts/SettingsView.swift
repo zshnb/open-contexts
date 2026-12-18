@@ -98,6 +98,7 @@ final class AppSettings: ObservableObject {
     @Published private(set) var startsInGroupMode: Bool
     @Published private(set) var hideMenuBarIcon: Bool
     @Published private(set) var showWindowsFromAllDesktops: Bool
+    @Published private(set) var showWindowNumbers: Bool
     @Published private(set) var switcherDisplayMode: SwitcherDisplayMode
 
     private let defaults: UserDefaults
@@ -127,6 +128,7 @@ final class AppSettings: ObservableObject {
         switcherGroupsEnabled = defaults.object(forKey: "switcherGroupsEnabled") as? Bool ?? true
         startsInGroupMode = defaults.bool(forKey: "startsInGroupMode")
         showWindowsFromAllDesktops = defaults.object(forKey: "showWindowsFromAllDesktops") as? Bool ?? false
+        showWindowNumbers = defaults.object(forKey: "showWindowNumbers") as? Bool ?? true
         switcherDisplayMode = SwitcherDisplayMode(rawValue: defaults.string(forKey: "switcherDisplayMode") ?? "") ?? .allDisplays
         func loadShortcut(_ key: String, fallback: KeyboardShortcut) -> KeyboardShortcut {
             guard let data = defaults.data(forKey: key),
@@ -227,6 +229,11 @@ final class AppSettings: ObservableObject {
     func setShowWindowsFromAllDesktops(_ enabled: Bool) {
         showWindowsFromAllDesktops = enabled
         defaults.set(enabled, forKey: "showWindowsFromAllDesktops")
+    }
+
+    func setShowWindowNumbers(_ enabled: Bool) {
+        showWindowNumbers = enabled
+        defaults.set(enabled, forKey: "showWindowNumbers")
     }
 
     func setSwitcherGroupsEnabled(_ enabled: Bool) {
