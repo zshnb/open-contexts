@@ -2,6 +2,28 @@
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-19
+
+### Added
+
+- Hide the menu bar icon in Settings. Open OpenContexts again from Finder or Spotlight to return to Settings.
+- Choose whether OpenContexts starts automatically when you log in.
+
+### Fixed
+
+- Open the macOS permission pane directly from the menu bar or Settings, even when access has already been granted. On macOS 27, the pane is called System & App Protection Override.
+- Clear cached window discovery data when access is lost. If only OpenContexts windows are visible after a scan, Settings now shows how to check access.
+
+### 新增
+
+- 支持隐藏菜单栏图标。隐藏后，从访达或聚焦搜索再次打开 OpenContexts 即可进入设置。
+- 可在设置中选择登录时自动启动 OpenContexts。
+
+### 修复
+
+- 修复点击辅助功能授权入口无响应的问题。即使已经授权，也可从菜单栏或设置直接打开系统权限页。macOS 27 中该页面名为「系统与 App 保护覆盖」。
+- 权限丢失时清理窗口扫描缓存。扫描后若只显示 OpenContexts 自身的窗口，设置页会提示如何检查权限。
+
 ## [0.7.0] - 2026-11-22
 
 ### Added
