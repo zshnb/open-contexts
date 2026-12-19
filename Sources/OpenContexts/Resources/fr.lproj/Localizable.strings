@@ -22,7 +22,6 @@
 "Accessibility" = "Accessibilité";
 "Granted" = "Autorisé";
 "Not granted" = "Non autorisé";
-"Request access" = "Demander l’accès";
 "Global shortcuts" = "Raccourcis globaux";
 "Running" = "En cours";
 "Not running" = "À l’arrêt";
@@ -31,7 +30,11 @@
 "Could not save group data: %@" = "Impossible d’enregistrer les données des groupes : %@";
 "Settings…" = "Réglages…";
 "Check for Updates…" = "Rechercher des mises à jour…";
-"Grant Accessibility Access…" = "Autoriser l’accès à l’accessibilité…";
+"Accessibility Settings…" = "Réglages d’accessibilité…";
+"To list other apps’ windows, enable OpenContexts under Privacy & Security → System & App Protection Override." = "Pour afficher les fenêtres des autres apps, activez OpenContexts dans Confidentialité et sécurité → Ignorer les protections du système et des apps.";
+"Enable OpenContexts in Privacy & Security → Accessibility to list other apps’ windows." = "Activez OpenContexts dans Confidentialité et sécurité → Accessibilité pour afficher les fenêtres des autres apps.";
+"No other windows detected. If other apps have open windows, turn access off and on again for OpenContexts." = "Aucune autre fenêtre détectée. Si d’autres apps ont des fenêtres ouvertes, désactivez puis réactivez l’accès pour OpenContexts.";
+"Couldn’t open System Settings." = "Impossible d’ouvrir Réglages Système.";
 "Quit OpenContexts" = "Quitter OpenContexts";
 "OpenContexts Settings" = "Réglages d’OpenContexts";
 "Ungrouped" = "Sans groupe";

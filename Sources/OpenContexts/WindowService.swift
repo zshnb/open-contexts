@@ -12,7 +12,7 @@ final class WindowService: ObservableObject {
     @Published private(set) var fullscreenScreenIDs: Set<UInt32> = []
 
     @Published private(set) var focusedWindowID: String?
-    private(set) var hasCompletedInitialScan = false
+    @Published private(set) var hasCompletedInitialScan = false
 
     private final class WeakWindow {
         weak var value: NSWindow?
@@ -97,12 +97,6 @@ final class WindowService: ObservableObject {
         timer = nil
     }
 
-    func requestAccessibility() {
-        let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-        _ = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
-        refresh()
-    }
-
     func refresh() {
         guard updateTrust() else { return }
         guard !scanInFlight else { return }
@@ -152,7 +146,10 @@ final class WindowService: ObservableObject {
         let trusted = AXIsProcessTrusted()
         if hasAccessibility != trusted { hasAccessibility = trusted }
         guard !trusted else { return true }
+        if hasCompletedInitialScan { hasCompletedInitialScan = false }
         tracked = []
+        discoveries.removeAll()
+        spaceSnapshot = nil
         externalFocusedID = nil
         if !fullscreenScreenIDs.isEmpty { fullscreenScreenIDs = [] }
         publishWindows()
@@ -180,7 +177,7 @@ final class WindowService: ObservableObject {
         if fullscreenScreenIDs != result.fullscreenScreenIDs { fullscreenScreenIDs = result.fullscreenScreenIDs }
         badgeState.merge(activeAppIDs: result.activeAppIDs, reads: result.badgeReads)
         if appBadges != badgeState.badges { appBadges = badgeState.badges }
-        hasCompletedInitialScan = true
+        if !hasCompletedInitialScan { hasCompletedInitialScan = true }
         publishWindows()
     }
 

@@ -22,7 +22,6 @@
 "Accessibility" = "アクセシビリティ";
 "Granted" = "許可済み";
 "Not granted" = "未許可";
-"Request access" = "アクセスを許可";
 "Global shortcuts" = "グローバルショートカット";
 "Running" = "実行中";
 "Not running" = "停止中";
@@ -31,7 +30,11 @@
 "Could not save group data: %@" = "グループデータを保存できません：%@";
 "Settings…" = "設定…";
 "Check for Updates…" = "アップデートを確認…";
-"Grant Accessibility Access…" = "アクセシビリティを許可…";
+"Accessibility Settings…" = "アクセシビリティ設定…";
+"To list other apps’ windows, enable OpenContexts under Privacy & Security → System & App Protection Override." = "ほかのアプリのウインドウを表示するには、「プライバシーとセキュリティ」→「システムとアプリの保護の上書き」で OpenContexts をオンにしてください。";
+"Enable OpenContexts in Privacy & Security → Accessibility to list other apps’ windows." = "ほかのアプリのウインドウを表示するには、「プライバシーとセキュリティ」→「アクセシビリティ」で OpenContexts をオンにしてください。";
+"No other windows detected. If other apps have open windows, turn access off and on again for OpenContexts." = "ほかのウインドウが見つかりません。開いている場合は、OpenContexts のアクセスを一度オフにしてからオンにしてください。";
+"Couldn’t open System Settings." = "システム設定を開けませんでした。";
 "Quit OpenContexts" = "OpenContexts を終了";
 "OpenContexts Settings" = "OpenContexts の設定";
 "Ungrouped" = "未分類";

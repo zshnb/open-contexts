@@ -655,10 +655,20 @@ struct SettingsView: View {
                 .frame(width: 200)
             }
             settingsRow("Accessibility") {
-                HStack {
-                    Text(L10n.text(windowService.hasAccessibility ? "Granted" : "Not granted", language: language))
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text(L10n.text(windowService.hasAccessibility ? "Granted" : "Not granted", language: language))
+                        Button(L10n.text("Accessibility Settings…", language: language)) {
+                            AccessibilitySettings.open(language: language)
+                        }
+                    }
                     if !windowService.hasAccessibility {
-                        Button(L10n.text("Request access", language: language)) { windowService.requestAccessibility() }
+                        Text(AccessibilitySettings.instructions(language: language))
+                            .foregroundStyle(.secondary)
+                    } else if windowService.hasCompletedInitialScan &&
+                                !windowService.windows.contains(where: { $0.processID != ProcessInfo.processInfo.processIdentifier }) {
+                        Text(L10n.text("No other windows detected. If other apps have open windows, turn access off and on again for OpenContexts.", language: language))
+                            .foregroundStyle(.secondary)
                     }
                 }
             }

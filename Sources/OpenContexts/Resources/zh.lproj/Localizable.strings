@@ -22,7 +22,6 @@
 "Accessibility" = "辅助功能";
 "Granted" = "已授权";
 "Not granted" = "未授权";
-"Request access" = "请求授权";
 "Global shortcuts" = "全局快捷键";
 "Running" = "运行中";
 "Not running" = "未运行";
@@ -31,7 +30,11 @@
 "Could not save group data: %@" = "无法保存分组数据：%@";
 "Settings…" = "设置…";
 "Check for Updates…" = "检查更新…";
-"Grant Accessibility Access…" = "授予辅助功能权限…";
+"Accessibility Settings…" = "辅助功能设置…";
+"To list other apps’ windows, enable OpenContexts under Privacy & Security → System & App Protection Override." = "请在「隐私与安全性 → 系统与 App 保护覆盖」中启用 OpenContexts，以显示其他应用的窗口。";
+"Enable OpenContexts in Privacy & Security → Accessibility to list other apps’ windows." = "请在「隐私与安全性 → 辅助功能」中启用 OpenContexts，以显示其他应用的窗口。";
+"No other windows detected. If other apps have open windows, turn access off and on again for OpenContexts." = "未检测到其他窗口。如果其他应用已有打开的窗口，请关闭再重新开启 OpenContexts 的辅助功能权限。";
+"Couldn’t open System Settings." = "无法打开系统设置。";
 "Quit OpenContexts" = "退出 OpenContexts";
 "OpenContexts Settings" = "OpenContexts 设置";
 "Ungrouped" = "未分组";
