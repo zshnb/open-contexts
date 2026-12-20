@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-20
+
+### Added
+
+- The sidebar now lists running apps with no open windows. Click an app to reopen it, or turn off “Show apps without windows” in sidebar settings.
+
+### Fixed
+
+- Keep tracking windows such as Webull’s when hiding the app with ⌘H clears the window title and document information. After a normal restart, OpenContexts can recognize the same window if the app is still hidden. (#41, #42)
+- Return to all available windows when the last window leaves the selected switcher group.
+
+### 新增
+
+- 侧边栏默认显示仍在运行但没有打开窗口的应用。点击应用即可请求重新打开，也可在侧边栏设置中关闭「显示没有窗口的应用」。
+
+### 修复
+
+- 修复用 ⌘H 隐藏 Webull 等应用后，窗口因标题和文档信息缺失而从侧边栏消失的问题。正常退出并重启 OpenContexts 后，若应用仍处于隐藏状态，也可重新识别同一窗口。（#41、#42）
+- 当前分组的最后一个窗口关闭或移出后，切换器会自动回到全部可用窗口。
+
 ## [0.8.0] - 2026-12-19
 
 ### Added
