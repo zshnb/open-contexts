@@ -100,3 +100,6 @@
 "Could not change the login setting: %@" = "No se pudo cambiar el ajuste de inicio de sesión: %@";
 "Apps Without Windows" = "Apps sin ventanas";
 "Show apps without windows" = "Mostrar apps sin ventanas";
+"Launch app when no window matches" = "Iniciar app cuando no haya ventanas coincidentes";
+"If no open window matches the query, launch a matching app on release or Return." = "Si ninguna ventana abierta coincide con la búsqueda, inicia la app.";
+"Launch" = "Iniciar";

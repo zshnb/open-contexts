@@ -224,6 +224,14 @@ final class WindowService: ObservableObject {
         }
     }
 
+    func launch(bundleIdentifier: String) {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier) else { return }
+        cancelActivation()
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, _ in }
+    }
+
     func activate(_ id: String) {
         cancelActivation()
         if let window = localWindows[id]?.value {

@@ -12,6 +12,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let shortcuts = ShortcutController()
     private let settings = AppSettings()
     private lazy var launchAtLogin = LaunchAtLoginController()
+    private lazy var installedApps = InstalledApps.load()
     private let updaterController = SPUStandardUpdaterController(
         startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil
     )
@@ -60,10 +61,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         shortcuts.canBegin = { [weak self] currentAppOnly in
             guard let self else { return false }
             let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier
-            return self.windowService.windows.contains {
+            let hasWindows = self.windowService.windows.contains {
                 (self.settings.showWindowsFromAllDesktops || $0.isOnCurrentSpace)
                     && (!currentAppOnly || $0.processID == pid)
             }
+            return hasWindows || (!currentAppOnly && self.settings.launchOnNoWindowMatch)
         }
         shortcuts.onAction = { [weak self] action in self?.handle(action) }
         shortcuts.canDismissSidebar = { [weak self] in
@@ -212,6 +214,23 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         settings.switcherGroupsEnabled ? groupStore.groupIDsByWindowID : nil
     }
 
+    private func launchCandidates(for query: String) -> [WindowSearch.Match] {
+        let launchTitle = L10n.text("Launch", language: settings.language)
+        return installedApps.compactMap { app in
+            guard let match = WindowSearch.matchName(app.name, query: query) else { return nil }
+            let window = WindowInfo(id: "\(SwitcherSession.launchIDPrefix)\(app.bundleID)",
+                                    appID: app.bundleID,
+                                    appName: app.name,
+                                    title: launchTitle,
+                                    processID: 0)
+            return WindowSearch.Match(window: window,
+                                      appRanges: match.ranges,
+                                      titleRanges: [],
+                                      score: match.score)
+        }
+        .sorted { $0.rank > $1.rank }
+    }
+
     private var availableSwitcherGroupIDs: [String] {
         groupStore.groups.map(\.id).filter { session?.groupCounts[$0] != nil }
     }
@@ -284,10 +303,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         dismissSidebar()
         let pid = currentAppOnly ? NSWorkspace.shared.frontmostApplication?.processIdentifier : nil
         guard !currentAppOnly || pid != nil else { finishSwitcher(activating: nil); return }
+        let launchProvider: SwitcherSession.LaunchCandidateProvider? =
+            (!currentAppOnly && settings.launchOnNoWindowMatch)
+                ? { [weak self] query in self?.launchCandidates(for: query) ?? [] }
+                : nil
         session = SwitcherSession(windows: windowService.windows, processID: pid,
                                   allSpaces: settings.showWindowsFromAllDesktops,
                                   assignments: groupAssignments, startsInGroupMode: settings.startsInGroupMode,
-                                  focusedID: windowService.focusedWindowID, reverse: reverse)
+                                  focusedID: windowService.focusedWindowID, reverse: reverse,
+                                  launchCandidateProvider: launchProvider)
         guard session != nil else { finishSwitcher(activating: nil); return }
         switcherAnchorDisplayID = nil
         if searchSession { startSearchDismissal() }
@@ -375,7 +399,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let isPresented = panel.isVisible
             panel.update(results: session.results, selectedIndex: session.selectedIndex, resetHover: resetHover || !isPresented,
                          groupBySpace: settings.showWindowsFromAllDesktops,
-                         query: session.query, totalWindowCount: session.windowCount, language: settings.language,
+                         query: session.query,
+                         totalWindowCount: max(session.windowCount, session.results.count),
+                         language: settings.language,
                          searchFocused: searchSessionID != nil, scope: scope)
             if !isPresented { panel.present() }
         }
@@ -402,7 +428,13 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         shortcuts.resetState()
         switchers.values.forEach { $0.hideSwitcher() }
         switcherAnchorDisplayID = nil
-        if let id { windowService.activate(id) }
+        if let id {
+            if id.hasPrefix(SwitcherSession.launchIDPrefix) {
+                windowService.launch(bundleIdentifier: String(id.dropFirst(SwitcherSession.launchIDPrefix.count)))
+            } else {
+                windowService.activate(id)
+            }
+        }
     }
 
     private func configureMenuBar() {

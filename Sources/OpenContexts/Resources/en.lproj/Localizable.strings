@@ -100,3 +100,6 @@
 "Could not change the login setting: %@" = "Could not change the login setting: %@";
 "Apps Without Windows" = "Apps Without Windows";
 "Show apps without windows" = "Show apps without windows";
+"Launch app when no window matches" = "Launch app when no window matches";
+"If no open window matches the query, launch a matching app on release or Return." = "If no open window matches the query, launch the app.";
+"Launch" = "Launch";

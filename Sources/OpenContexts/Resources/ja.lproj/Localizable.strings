@@ -100,3 +100,6 @@
 "Could not change the login setting: %@" = "ログイン時の起動設定を変更できませんでした：%@";
 "Apps Without Windows" = "ウインドウのないアプリ";
 "Show apps without windows" = "ウインドウのないアプリを表示";
+"Launch app when no window matches" = "一致するウィンドウがない場合はアプリを起動";
+"If no open window matches the query, launch a matching app on release or Return." = "開いているウィンドウが検索に一致しない場合、アプリを起動します。";
+"Launch" = "起動";

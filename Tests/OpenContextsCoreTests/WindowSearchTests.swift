@@ -110,4 +110,12 @@ final class WindowSearchTests: XCTestCase {
         XCTAssertTrue(WindowSearch.filter(windows, query: "zzzz").isEmpty)
         XCTAssertTrue(WindowSearch.filter(windows, query: "chorme").isEmpty)
     }
+
+    func testMatchNameForLaunchCandidates() throws {
+        let ghostty = try XCTUnwrap(WindowSearch.matchName("Ghostty", query: "ghost"))
+        XCTAssertEqual(ghostty.ranges, [NSRange(location: 0, length: 5)])
+        XCTAssertNotNil(WindowSearch.matchName("Ghostty", query: "Gho"))
+        XCTAssertNil(WindowSearch.matchName("Ghostty", query: "gt"))
+    }
+
 }

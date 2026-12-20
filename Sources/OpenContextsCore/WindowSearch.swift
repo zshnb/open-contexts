@@ -6,6 +6,27 @@ public enum WindowSearch {
         public let appRanges: [NSRange]
         public let titleRanges: [NSRange]
         fileprivate let score: Int
+
+        public var rank: Int { score }
+
+        public init(window: WindowInfo, appRanges: [NSRange], titleRanges: [NSRange], score: Int) {
+            self.window = window
+            self.appRanges = appRanges
+            self.titleRanges = titleRanges
+            self.score = score
+        }
+    }
+
+    /// Matches a query against an app name using the same ranking and pinyin rules as window search.
+    public static func matchName(_ name: String, query: String) -> (score: Int, ranges: [NSRange])? {
+        var ranges: [NSRange] = []
+        var score = 0
+        for token in query.split(whereSeparator: \.isWhitespace) {
+            guard let match = matchText(name, token: String(token)) else { return nil }
+            ranges += match.ranges
+            score += match.score
+        }
+        return (score, ranges)
     }
 
     public static func filter(_ windows: [WindowInfo], query: String) -> [Match] {

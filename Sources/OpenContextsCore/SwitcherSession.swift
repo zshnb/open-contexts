@@ -3,6 +3,12 @@ import Foundation
 /// A single presentation, shared by every display. Only window and settings
 /// changes rebuild the ordered sections and group membership.
 public struct SwitcherSession {
+    /// Produces app-launch candidates when the query matches no open window.
+    public typealias LaunchCandidateProvider = (String) -> [WindowSearch.Match]
+
+    /// Prefix for synthetic window IDs that represent launch candidates.
+    public static let launchIDPrefix = "launch:"
+
     public let processID: Int32?
     public private(set) var results: [WindowSearch.Match] = []
     public private(set) var selectedIndex = 0
@@ -15,6 +21,7 @@ public struct SwitcherSession {
     private var sections: [[WindowInfo]] = []
     private var scopedSections: [[WindowInfo]] = []
     private var selectionBeforeSearch: String?
+    private let launchCandidateProvider: LaunchCandidateProvider?
 
     public var selectedWindowID: String? {
         results.indices.contains(selectedIndex) ? results[selectedIndex].window.id : nil
@@ -22,9 +29,14 @@ public struct SwitcherSession {
 
     public init?(windows: [WindowInfo], processID: Int32?, allSpaces: Bool,
                  assignments: [String: String]?, startsInGroupMode: Bool,
-                 focusedID: String?, reverse: Bool) {
+                 focusedID: String?, reverse: Bool,
+                 launchCandidateProvider: LaunchCandidateProvider? = nil) {
         self.processID = processID
-        guard load(windows, allSpaces: allSpaces, assignments: assignments) else { return nil }
+        self.launchCandidateProvider = launchCandidateProvider
+        let hasWindows = load(windows, allSpaces: allSpaces, assignments: assignments)
+        // Allow an empty session when launch fallback is enabled so the switcher
+        // can be opened to type a name before anything matches.
+        guard hasWindows || launchCandidateProvider != nil else { return nil }
         if startsInGroupMode {
             groupID = focusedID.flatMap { groupIDs[$0] }
                 ?? windows.first(where: { groupIDs[$0.id] != nil }).flatMap { groupIDs[$0.id] }
@@ -45,7 +57,7 @@ public struct SwitcherSession {
         if let groupID, groupCounts[groupID] == nil { self.groupID = nil }
         updateScope()
         selectedIndex = index(of: selected) ?? min(selectedIndex, max(0, results.count - 1))
-        return hasWindows
+        return hasWindows || launchCandidateProvider != nil
     }
 
     public mutating func changeGroup(to id: String?) -> Bool {
@@ -112,6 +124,11 @@ public struct SwitcherSession {
     }
 
     private mutating func filter() {
-        results = scopedSections.flatMap { WindowSearch.filter($0, query: query) }
+        let matches = scopedSections.flatMap { WindowSearch.filter($0, query: query) }
+        if !matches.isEmpty || query.isEmpty || launchCandidateProvider == nil {
+            results = matches
+            return
+        }
+        results = launchCandidateProvider?(query) ?? []
     }
 }

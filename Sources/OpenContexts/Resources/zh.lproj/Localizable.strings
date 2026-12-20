@@ -100,3 +100,6 @@
 "Could not change the login setting: %@" = "无法更改登录时自动打开设置：%@";
 "Apps Without Windows" = "无窗口应用";
 "Show apps without windows" = "显示没有窗口的应用";
+"Launch app when no window matches" = "无匹配窗口时启动应用";
+"If no open window matches the query, launch a matching app on release or Return." = "如果没有已打开窗口匹配搜索词，启动应用。";
+"Launch" = "启动";

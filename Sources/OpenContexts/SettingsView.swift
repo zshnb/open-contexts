@@ -98,6 +98,11 @@ struct SettingsView: View {
                     ))
                     Text(L10n.text("The current desktop comes first in recent order. Other desktops stay grouped in a stable order.", language: language))
                         .foregroundStyle(.secondary)
+                    Toggle(L10n.text("Launch app when no window matches", language: language), isOn: Binding(
+                        get: { settings.launchOnNoWindowMatch }, set: settings.setLaunchOnNoWindowMatch
+                    ))
+                    Text(L10n.text("If no open window matches the query, launch a matching app on release or Return.", language: language))
+                        .foregroundStyle(.secondary)
                 }
                 .toggleStyle(.checkbox)
             }

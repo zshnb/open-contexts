@@ -99,6 +99,7 @@ final class AppSettings: ObservableObject {
     @Published private(set) var startsInGroupMode: Bool
     @Published private(set) var hideMenuBarIcon: Bool
     @Published private(set) var showWindowsFromAllDesktops: Bool
+    @Published private(set) var launchOnNoWindowMatch: Bool
     @Published private(set) var switcherDisplayMode: SwitcherDisplayMode
 
     private let defaults: UserDefaults
@@ -128,6 +129,7 @@ final class AppSettings: ObservableObject {
         switcherGroupsEnabled = defaults.object(forKey: "switcherGroupsEnabled") as? Bool ?? true
         startsInGroupMode = defaults.bool(forKey: "startsInGroupMode")
         showWindowsFromAllDesktops = defaults.object(forKey: "showWindowsFromAllDesktops") as? Bool ?? false
+        launchOnNoWindowMatch = defaults.object(forKey: "launchOnNoWindowMatch") as? Bool ?? false
         switcherDisplayMode = SwitcherDisplayMode(rawValue: defaults.string(forKey: "switcherDisplayMode") ?? "") ?? .allDisplays
         func loadShortcut(_ key: String, fallback: KeyboardShortcut) -> KeyboardShortcut {
             guard let data = defaults.data(forKey: key),
@@ -234,6 +236,11 @@ final class AppSettings: ObservableObject {
     func setShowWindowsFromAllDesktops(_ enabled: Bool) {
         showWindowsFromAllDesktops = enabled
         defaults.set(enabled, forKey: "showWindowsFromAllDesktops")
+    }
+
+    func setLaunchOnNoWindowMatch(_ enabled: Bool) {
+        launchOnNoWindowMatch = enabled
+        defaults.set(enabled, forKey: "launchOnNoWindowMatch")
     }
 
     func setSwitcherGroupsEnabled(_ enabled: Bool) {
@@ -345,6 +352,11 @@ final class AppSettings: ObservableObject {
         guard AppSettings(defaults: defaults).showWindowsFromAllDesktops else { return false }
         initial.setShowWindowsFromAllDesktops(false)
         guard !AppSettings(defaults: defaults).showWindowsFromAllDesktops else { return false }
+        guard !initial.launchOnNoWindowMatch else { return false }
+        initial.setLaunchOnNoWindowMatch(true)
+        guard AppSettings(defaults: defaults).launchOnNoWindowMatch else { return false }
+        initial.setLaunchOnNoWindowMatch(false)
+        guard !AppSettings(defaults: defaults).launchOnNoWindowMatch else { return false }
         guard initial.sidebarMode == .always, initial.sidebarVerticalAlignment == .center,
               initial.showUngrouped, initial.showCreateGroup, initial.showWindowlessApps,
               initial.sidebarWidth == Self.defaultSidebarWidth else { return false }
