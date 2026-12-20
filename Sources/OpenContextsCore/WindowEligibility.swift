@@ -19,7 +19,8 @@ public enum WindowEligibilityPolicy {
         isModal: Bool,
         modalStatusUnknown: Bool,
         taskCapability: WindowTaskCapability,
-        previouslyTracked: Bool
+        previouslyTracked: Bool,
+        matchesHiddenWindow: Bool = false
     ) -> Bool {
         let isStandardWindow: Bool
         switch state {
@@ -44,8 +45,9 @@ public enum WindowEligibilityPolicy {
             return modalStatusUnknown && previouslyTracked
         }
         if state == .attributes(role: "AXWindow", subrole: "AXDialog"),
-           !modalStatusUnknown, !isModal, !hasTitle, !hasDocument {
-            return false
+           !previouslyTracked, !modalStatusUnknown, !isModal, !hasTitle, !hasDocument {
+            // After relaunch, require live capability evidence in addition to the saved identity.
+            return matchesHiddenWindow && taskCapability == .supported
         }
         switch taskCapability {
         case .supported: return true

@@ -98,3 +98,5 @@
 "Allow OpenContexts in System Settings to finish turning this on." = "設定を完了するには、システム設定で OpenContexts を許可してください。";
 "Open System Settings" = "システム設定を開く";
 "Could not change the login setting: %@" = "ログイン時の起動設定を変更できませんでした：%@";
+"Apps Without Windows" = "ウインドウのないアプリ";
+"Show apps without windows" = "ウインドウのないアプリを表示";

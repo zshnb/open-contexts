@@ -98,3 +98,5 @@
 "Allow OpenContexts in System Settings to finish turning this on." = "Permite OpenContexts en Ajustes del Sistema para terminar de activarlo.";
 "Open System Settings" = "Abrir Ajustes del Sistema";
 "Could not change the login setting: %@" = "No se pudo cambiar el ajuste de inicio de sesión: %@";
+"Apps Without Windows" = "Apps sin ventanas";
+"Show apps without windows" = "Mostrar apps sin ventanas";

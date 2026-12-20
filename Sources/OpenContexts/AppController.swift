@@ -35,6 +35,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         configureShortcuts()
         observeState()
         rebuildPanels()
+        windowService.restoreHiddenWindowHistory()
         windowService.setIncludeAllSpaces(settings.showWindowsFromAllDesktops)
         windowService.start()
         if !windowService.hasAccessibility { showSettings() }
@@ -43,6 +44,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         stopSearchDismissal()
         shortcuts.stop()
+        windowService.saveHiddenWindowHistory()
         windowService.stop()
         sidebars.values.forEach { $0.close() }
         switchers.values.forEach { $0.close() }
@@ -82,6 +84,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 self?.updateSidebars()
                 self?.refreshVisibleSwitcher()
             }
+        }.store(in: &cancellables)
+
+        windowService.$windowlessApps.dropFirst().receive(on: DispatchQueue.main).sink { [weak self] _ in
+            self?.updateSidebars()
         }.store(in: &cancellables)
 
         windowService.$fullscreenScreenIDs.sink { [weak self] _ in
@@ -143,6 +149,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             sidebars[id] = SidebarPanel(
                 screen: screen,
                 onActivate: { [weak self] in self?.windowService.activate($0) },
+                onReopen: { [weak self] in self?.windowService.reopen($0) },
                 canCloseWindow: { [weak self] in self?.windowService.canClose($0) ?? false },
                 onCloseWindow: { [weak self] in self?.windowService.close($0) },
                 windowPinPosition: { [weak self] in self?.groupStore.pinPosition(id: $0) },
@@ -178,6 +185,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             panel.update(
                 groups: groupStore.groups,
                 windowsByGroup: windowsByGroup,
+                windowlessApps: settings.showWindowlessApps ? windowService.windowlessApps : [],
                 alwaysVisible: settings.sidebarMode == .always,
                 fullscreen: windowService.fullscreenScreenIDs.contains(id),
                 enabled: settings.sidebarMode != .hidden,

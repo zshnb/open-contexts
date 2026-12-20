@@ -287,6 +287,9 @@ struct SettingsView: View {
                     Toggle(L10n.text("Show Ungrouped (hidden when empty)", language: language), isOn: Binding(
                         get: { settings.showUngrouped }, set: settings.setShowUngrouped
                     ))
+                    Toggle(L10n.text("Show apps without windows", language: language), isOn: Binding(
+                        get: { settings.showWindowlessApps }, set: settings.setShowWindowlessApps
+                    ))
                     Toggle(L10n.text("Show New Group button", language: language), isOn: Binding(
                         get: { settings.showCreateGroup }, set: settings.setShowCreateGroup
                     ))
