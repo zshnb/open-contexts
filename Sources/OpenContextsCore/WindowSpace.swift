@@ -16,7 +16,11 @@ public struct WindowSpace: Equatable, Sendable {
 
 public enum WindowSwitcher {
     public static func filter(_ windows: [WindowInfo], query: String, allSpaces: Bool) -> [WindowSearch.Match] {
-        guard allSpaces else { return WindowSearch.filter(windows.filter(\.isOnCurrentSpace), query: query) }
+        sections(windows, allSpaces: allSpaces).flatMap { WindowSearch.filter($0, query: query) }
+    }
+
+    static func sections(_ windows: [WindowInfo], allSpaces: Bool) -> [[WindowInfo]] {
+        guard allSpaces else { return [windows.filter(\.isOnCurrentSpace)] }
         let ordered = windows.enumerated().sorted { lhs, rhs in
             let a = lhs.element, b = rhs.element
             if a.isOnCurrentSpace != b.isOnCurrentSpace { return a.isOnCurrentSpace }
@@ -29,15 +33,13 @@ public enum WindowSwitcher {
             let titleOrder = a.displayTitle.localizedStandardCompare(b.displayTitle)
             return titleOrder == .orderedSame ? a.id < b.id : titleOrder == .orderedAscending
         }.map(\.element)
-        var results: [WindowSearch.Match] = []
-        var group: [WindowInfo] = []
+        var sections: [[WindowInfo]] = []
         for window in ordered {
-            if let previous = group.last, previous.space?.id != window.space?.id {
-                results += WindowSearch.filter(group, query: query)
-                group.removeAll(keepingCapacity: true)
+            if sections.isEmpty || sections.last?.last?.space?.id != window.space?.id {
+                sections.append([])
             }
-            group.append(window)
+            sections[sections.count - 1].append(window)
         }
-        return results + WindowSearch.filter(group, query: query)
+        return sections
     }
 }

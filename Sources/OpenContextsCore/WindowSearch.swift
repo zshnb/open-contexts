@@ -9,25 +9,25 @@ public enum WindowSearch {
     }
 
     public static func filter(_ windows: [WindowInfo], query: String) -> [Match] {
-        var matches: [(match: Match, index: Int)] = []
-        for (index, window) in windows.enumerated() {
-            if let match = match(window, query: query) {
-                matches.append((match, index))
-            }
+        let tokens = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !tokens.isEmpty else {
+            return windows.map { Match(window: $0, appRanges: [], titleRanges: [], score: 0) }
         }
-        matches.sort {
-            $0.match.score == $1.match.score ? $0.index < $1.index : $0.match.score > $1.match.score
-        }
-        return matches.map(\.match)
+        // Swift's stable sort keeps the original window order for equal scores.
+        return windows.compactMap { match($0, tokens: tokens) }.sorted { $0.score > $1.score }
     }
 
     public static func match(_ window: WindowInfo, query: String) -> Match? {
+        match(window, tokens: query.split(whereSeparator: \.isWhitespace).map(String.init))
+    }
+
+    private static func match(_ window: WindowInfo, tokens: [String]) -> Match? {
         var appRanges: [NSRange] = []
         var titleRanges: [NSRange] = []
         var score = 0
-        for token in query.split(whereSeparator: \.isWhitespace) {
-            let app = matchText(window.appName, token: String(token))
-            let title = matchText(window.displayTitle, token: String(token))
+        for token in tokens {
+            let app = matchText(window.appName, token: token)
+            let title = matchText(window.displayTitle, token: token)
             guard app != nil || title != nil else { return nil }
             appRanges += app?.ranges ?? []
             titleRanges += title?.ranges ?? []

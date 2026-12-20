@@ -22,19 +22,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var settingsWindow: NSWindow?
     private var statusItem: NSStatusItem?
 
-    private var switchingResults: [WindowSearch.Match] = []
-    private var switchingWindowCount = 0
-    private var switchingGroupID: String?
-    private var switchingGroupIDs: [String: String] = [:]
-    private var switchingGroupCounts: [String: Int] = [:]
-    private var searchQuery = ""
-    private var selectionBeforeSearch: String?
-    private var selectedIndex = 0
-    private var currentAppOnly: Bool?
-    private var currentAppPID: pid_t?
+    private var session: SwitcherSession?
     private var switcherAnchorDisplayID: CGDirectDisplayID?
     private var didRestoreGroups = false
-    private var isSearchSession = false
     private var searchDismissMonitors: [Any] = []
     private var searchDismissObserver: NSObjectProtocol?
     private var searchSessionID: UUID?
@@ -64,12 +54,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func configureShortcuts() {
-        shortcuts.configure(allWindows: settings.allWindowsShortcut, currentApp: settings.currentAppShortcut,
-                            sidebar: settings.sidebarShortcut, search: settings.activeSearchShortcut,
-                            groupMode: settings.groupModeShortcut,
-                            switcherGroupsEnabled: settings.switcherGroupsEnabled)
+        applyShortcutSettings()
         shortcuts.canBegin = { [weak self] currentAppOnly in
-            self?.availableWindows(currentAppOnly: currentAppOnly).isEmpty == false
+            guard let self else { return false }
+            let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier
+            return self.windowService.windows.contains {
+                (self.settings.showWindowsFromAllDesktops || $0.isOnCurrentSpace)
+                    && (!currentAppOnly || $0.processID == pid)
+            }
         }
         shortcuts.onAction = { [weak self] action in self?.handle(action) }
         shortcuts.canDismissSidebar = { [weak self] in
@@ -126,16 +118,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
                     if previousSwitcherDisplayMode != self.settings.switcherDisplayMode {
                         self.switcherAnchorDisplayID = nil
                     }
-                    self.shortcuts.configure(allWindows: self.settings.allWindowsShortcut,
-                                             currentApp: self.settings.currentAppShortcut,
-                                             sidebar: self.settings.sidebarShortcut,
-                                             search: self.settings.activeSearchShortcut,
-                                             groupMode: self.settings.groupModeShortcut,
-                                             switcherGroupsEnabled: self.settings.switcherGroupsEnabled)
+                    self.applyShortcutSettings()
                     self.windowService.setIncludeAllSpaces(self.settings.showWindowsFromAllDesktops)
                     if self.settings.sidebarShortcut == nil { self.dismissSidebar() }
                     self.settingsWindow?.title = L10n.text("OpenContexts Settings", language: self.settings.language)
-                    if self.currentAppOnly != nil { self.refreshVisibleSwitcher() }
+                    self.refreshVisibleSwitcher()
                 }
             }
         }
@@ -180,9 +167,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
             )
         }
         updateSidebars()
-        if currentAppOnly != nil {
-            showSwitchers()
-        }
+        updateSwitchers(resetHover: true)
     }
 
     private func updateSidebars() {
@@ -209,64 +194,34 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    private func availableWindows(currentAppOnly: Bool, pid: pid_t? = nil) -> [WindowInfo] {
-        let windows = windowService.windows.filter { settings.showWindowsFromAllDesktops || $0.isOnCurrentSpace }
-        guard currentAppOnly else { return windows }
-        let processID = pid ?? NSWorkspace.shared.frontmostApplication?.processIdentifier
-        return windows.filter { $0.processID == processID }
+    private func applyShortcutSettings() {
+        shortcuts.configure(allWindows: settings.allWindowsShortcut, currentApp: settings.currentAppShortcut,
+                            sidebar: settings.sidebarShortcut, search: settings.activeSearchShortcut,
+                            groupMode: settings.groupModeShortcut, switcherGroupsEnabled: settings.switcherGroupsEnabled)
     }
 
-    private var selectedWindowID: String? {
-        switchingResults.indices.contains(selectedIndex) ? switchingResults[selectedIndex].window.id : nil
-    }
-
-    private func switcherWindows(currentAppOnly: Bool) -> [WindowInfo] {
-        let windows = availableWindows(currentAppOnly: currentAppOnly, pid: currentAppPID)
-        guard settings.switcherGroupsEnabled else {
-            switchingGroupID = nil
-            switchingGroupIDs = [:]
-            switchingGroupCounts = [:]
-            return windows
-        }
-        let assignedGroups = groupStore.groupIDsByWindowID
-        switchingGroupIDs = Dictionary(uniqueKeysWithValues: windows.map {
-            ($0.id, assignedGroups[$0.id] ?? GroupStore.ungroupedID)
-        })
-        switchingGroupCounts = switchingGroupIDs.values.reduce(into: [:]) { $0[$1, default: 0] += 1 }
-        return windows
-    }
-
-    private func filterSwitcherWindows(_ windows: [WindowInfo]) {
-        let scopedWindows = switchingGroupID.map { groupID in
-            windows.filter { switchingGroupIDs[$0.id] == groupID }
-        } ?? windows
-        switchingWindowCount = scopedWindows.count
-        switchingResults = WindowSwitcher.filter(scopedWindows, query: searchQuery,
-                                                 allSpaces: settings.showWindowsFromAllDesktops)
+    private var groupAssignments: [String: String]? {
+        settings.switcherGroupsEnabled ? groupStore.groupIDsByWindowID : nil
     }
 
     private var availableSwitcherGroupIDs: [String] {
-        groupStore.groups.map(\.id).filter { switchingGroupCounts[$0, default: 0] > 0 }
+        groupStore.groups.map(\.id).filter { session?.groupCounts[$0] != nil }
     }
 
     private func toggleSwitcherGroups() {
-        if switchingGroupID != nil {
+        guard let session else { return }
+        if session.groupID != nil {
             changeSwitcherGroup(to: nil)
-        } else if let groupID = selectedWindowID.flatMap({ switchingGroupIDs[$0] })
-                    ?? windowService.focusedWindowID.flatMap({ switchingGroupIDs[$0] })
+        } else if let groupID = session.selectedWindowID.flatMap({ session.groupIDs[$0] })
+                    ?? windowService.focusedWindowID.flatMap({ session.groupIDs[$0] })
                     ?? availableSwitcherGroupIDs.first {
             changeSwitcherGroup(to: groupID)
         }
     }
 
     private func changeSwitcherGroup(to groupID: String?) {
-        guard settings.switcherGroupsEnabled, currentAppOnly != nil, groupID != switchingGroupID else { return }
-        if let groupID, switchingGroupCounts[groupID, default: 0] == 0 { return }
-        switchingGroupID = groupID
-        if let groupID, let beforeSearch = selectionBeforeSearch, switchingGroupIDs[beforeSearch] != groupID {
-            selectionBeforeSearch = nil
-        }
-        refreshVisibleSwitcher(resetHover: true)
+        guard settings.switcherGroupsEnabled, session?.changeGroup(to: groupID) == true else { return }
+        updateSwitchers(resetHover: true)
     }
 
     private func handle(_ action: SwitcherAction) {
@@ -287,12 +242,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case let .begin(currentAppOnly, reverse):
             beginSwitcher(currentAppOnly: currentAppOnly, reverse: reverse, searchSession: false)
         case let .step(amount):
-            guard !switchingResults.isEmpty else { return }
-            selectedIndex = (selectedIndex + amount % switchingResults.count + switchingResults.count)
-                % switchingResults.count
+            session?.step(amount)
             updateSwitchers(resetHover: true)
         case let .groupArrow(direction, shifted):
-            if let switchingGroupID {
+            if let switchingGroupID = session?.groupID {
                 if shifted {
                     if settings.groupModeShortcut == nil { changeSwitcherGroup(to: nil) }
                 } else {
@@ -309,21 +262,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         case .toggleGroups:
             toggleSwitcherGroups()
         case let .search(query):
-            let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let currentAppOnly else { return }
-            if searchQuery.isEmpty {
-                selectionBeforeSearch = selectedWindowID
-            }
-            searchQuery = query
-            let windows = switcherWindows(currentAppOnly: currentAppOnly)
-            guard !windows.isEmpty else { finishSwitcher(activating: nil); return }
-            filterSwitcherWindows(windows)
-            selectedIndex = query.isEmpty
-                ? selectionBeforeSearch.flatMap { id in switchingResults.firstIndex { $0.window.id == id } } ?? 0
-                : 0
+            session?.search(query)
             updateSwitchers(resetHover: true)
         case .commit:
-            finishSwitcher(activating: selectedWindowID)
+            finishSwitcher(activating: session?.selectedWindowID)
         case .cancel:
             finishSwitcher(activating: nil)
         }
@@ -331,26 +273,17 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func beginSwitcher(currentAppOnly: Bool, reverse: Bool, searchSession: Bool) {
         stopSearchDismissal()
-        isSearchSession = false
         dismissSidebar()
-        searchQuery = ""
-        selectionBeforeSearch = nil
-        self.currentAppOnly = currentAppOnly
-        currentAppPID = currentAppOnly ? NSWorkspace.shared.frontmostApplication?.processIdentifier : nil
-        let windows = switcherWindows(currentAppOnly: currentAppOnly)
-        guard !windows.isEmpty else { finishSwitcher(activating: nil); return }
-        switchingGroupID = settings.switcherGroupsEnabled && settings.startsInGroupMode
-            ? windowService.focusedWindowID.flatMap { switchingGroupIDs[$0] }
-                ?? windows.first.flatMap { switchingGroupIDs[$0.id] }
-            : nil
-        filterSwitcherWindows(windows)
-        let firstIsFocused = switchingResults.first?.window.id == windowService.focusedWindowID
-        selectedIndex = reverse ? switchingResults.count - 1
-            : firstIsFocused ? min(1, switchingResults.count - 1) : 0
+        let pid = currentAppOnly ? NSWorkspace.shared.frontmostApplication?.processIdentifier : nil
+        guard !currentAppOnly || pid != nil else { finishSwitcher(activating: nil); return }
+        session = SwitcherSession(windows: windowService.windows, processID: pid,
+                                  allSpaces: settings.showWindowsFromAllDesktops,
+                                  assignments: groupAssignments, startsInGroupMode: settings.startsInGroupMode,
+                                  focusedID: windowService.focusedWindowID, reverse: reverse)
+        guard session != nil else { finishSwitcher(activating: nil); return }
         switcherAnchorDisplayID = nil
-        isSearchSession = searchSession
         if searchSession { startSearchDismissal() }
-        showSwitchers()
+        updateSwitchers(resetHover: true)
     }
 
     private func startSearchDismissal() {
@@ -374,7 +307,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func dismissSearchSession(_ sessionID: UUID) {
-        guard isSearchSession, searchSessionID == sessionID else { return }
+        guard searchSessionID == sessionID else { return }
         finishSwitcher(activating: nil)
     }
 
@@ -388,18 +321,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
         searchSessionID = nil
     }
 
-    private func refreshVisibleSwitcher(resetHover: Bool = false) {
-        guard let currentAppOnly else { return }
-        let selectedID = selectedWindowID
-        let windows = switcherWindows(currentAppOnly: currentAppOnly)
-        guard !windows.isEmpty else {
+    private func refreshVisibleSwitcher() {
+        guard session != nil else { return }
+        guard session?.refresh(windows: windowService.windows, allSpaces: settings.showWindowsFromAllDesktops,
+                               assignments: groupAssignments) == true else {
             finishSwitcher(activating: nil)
             return
         }
-        filterSwitcherWindows(windows)
-        selectedIndex = selectedID.flatMap { id in switchingResults.firstIndex(where: { $0.window.id == id }) }
-            ?? (resetHover ? 0 : min(selectedIndex, max(0, switchingResults.count - 1)))
-        updateSwitchers(resetHover: resetHover)
+        updateSwitchers()
     }
 
     private func dismissSidebar() {
@@ -407,10 +336,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func selectSwitcherWindow(id: String) {
-        guard currentAppOnly != nil,
-              let index = switchingResults.firstIndex(where: { $0.window.id == id }),
-              index != selectedIndex else { return }
-        selectedIndex = index
+        guard session?.select(id: id) == true else { return }
         updateSwitchers()
     }
 
@@ -433,54 +359,40 @@ final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func updateSwitchers(resetHover: Bool = false) {
-        let scope = switcherGroupScope()
+        guard let session else { return }
+        let scope = switcherGroupScope(session)
         let targets = switcherTargetDisplayIDs()
         for (id, panel) in switchers {
             guard targets.contains(id) else { panel.hideSwitcher(); continue }
             let isPresented = panel.isVisible
-            panel.update(results: switchingResults, selectedIndex: selectedIndex, resetHover: resetHover || !isPresented,
+            panel.update(results: session.results, selectedIndex: session.selectedIndex, resetHover: resetHover || !isPresented,
                          groupBySpace: settings.showWindowsFromAllDesktops,
-                         query: searchQuery, totalWindowCount: switchingWindowCount, language: settings.language,
-                         searchFocused: isSearchSession, scope: scope)
+                         query: session.query, totalWindowCount: session.windowCount, language: settings.language,
+                         searchFocused: searchSessionID != nil, scope: scope)
             if !isPresented { panel.present() }
         }
     }
 
-    private func showSwitchers() {
-        updateSwitchers(resetHover: true)
-    }
-
-    private func switcherGroupScope() -> SwitcherPanel.GroupScope? {
+    private func switcherGroupScope(_ session: SwitcherSession) -> SwitcherPanel.GroupScope? {
         guard settings.switcherGroupsEnabled else { return nil }
         let groups = groupStore.groups.filter {
-            $0.id != GroupStore.ungroupedID || switchingGroupCounts[$0.id, default: 0] > 0
-                || switchingGroupID == $0.id
+            $0.id != GroupStore.ungroupedID || session.groupCounts[$0.id, default: 0] > 0
         }
         let names = Dictionary(uniqueKeysWithValues: groups.filter { $0.id != GroupStore.ungroupedID }
             .map { ($0.id, $0.name) })
         return SwitcherPanel.GroupScope(
-            selectedID: switchingGroupID,
-            tabs: groups.map { SwitcherPanel.GroupTab(group: $0, count: switchingGroupCounts[$0.id, default: 0]) },
-            windowGroupNames: switchingGroupIDs.compactMapValues { names[$0] },
+            selectedID: session.groupID,
+            tabs: groups.map { SwitcherPanel.GroupTab(group: $0, count: session.groupCounts[$0.id, default: 0]) },
+            windowGroupNames: session.groupIDs.compactMapValues { names[$0] },
             shortcut: settings.groupModeShortcut?.display
         )
     }
 
     private func finishSwitcher(activating id: String?) {
         stopSearchDismissal()
-        isSearchSession = false
+        session = nil
         shortcuts.resetState()
         switchers.values.forEach { $0.hideSwitcher() }
-        switchingResults = []
-        switchingWindowCount = 0
-        switchingGroupID = nil
-        switchingGroupIDs = [:]
-        switchingGroupCounts = [:]
-        searchQuery = ""
-        selectionBeforeSearch = nil
-        selectedIndex = 0
-        currentAppOnly = nil
-        currentAppPID = nil
         switcherAnchorDisplayID = nil
         if let id { windowService.activate(id) }
     }
